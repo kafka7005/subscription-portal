@@ -1,4 +1,4 @@
-import { useWinter, WinterGreeting, WinterScene } from '../ui/Winter.jsx';
+import { useWinter, WinterBotanicals } from '../ui/Winter.jsx';
 import Disclosure from '../ui/Disclosure.jsx';
 import { useMemo, useState } from 'react';
 import useSubscriptionRefresh from './useSubscriptionRefresh.js';
@@ -29,7 +29,7 @@ export function subscriptionUrl(key) {
   return key?.remnawave_link || key?.key || '';
 }
 
-function SubscriptionCard({ sub, tariffs, actions, onDevices, featured = false, winterHat = false, details }) {
+function SubscriptionCard({ sub, tariffs, actions, onDevices, featured = false, details }) {
   const status = subscriptionStatus(sub);
   const left = remaining(sub.expiry_time);
   const url = subscriptionUrl(sub);
@@ -49,7 +49,7 @@ function SubscriptionCard({ sub, tariffs, actions, onDevices, featured = false, 
         <h2>{featured ? sub.alias || sub.tariff_name || 'Основная подписка' : subTitle(sub, tariffs)}</h2>
         {!featured && <span className="pass-date">до {date(sub.expiry_time)}</span>}
       </div>
-      <div className="pass-heading-tools"><SubscriptionQr clientId={sub.client_id} enabled={actions?.qr_enabled === true} />{featured ? <span className="winter-pass-mark" data-hat={winterHat}><img className="pass-brand" src="/icons/logo.svg" alt="" width="54" height="54" />{winterHat && <span className="winter-hat" aria-hidden="true" />}</span> : <Badge tone={status.tone}>{status.label}</Badge>}</div>
+      <div className="pass-heading-tools"><SubscriptionQr clientId={sub.client_id} enabled={actions?.qr_enabled === true} />{featured ? <img className="pass-brand" src="/icons/logo.svg" alt="" width="54" height="54" /> : <Badge tone={status.tone}>{status.label}</Badge>}</div>
     </div>
     {featured && <>
       <div className="pass-status"><Badge tone={status.tone}>{status.label}</Badge>{sub.is_frozen && <span>Обратитесь в поддержку</span>}</div>
@@ -171,10 +171,10 @@ export default function Home() {
     : '';
 
   return <div className="cabinet-home">
-    <WinterScene backdrop={winter?.backdrop}><header className="cabinet-intro"><div><h1>Твой интернет.</h1><p>Всё под контролем.</p></div>
+    <header className="cabinet-intro"><div><h1>Твой интернет.</h1><p>Всё под контролем.</p></div>
+      <WinterBotanicals winter={winter} />
       {list.length > 0 && allowExtra && <Button variant="ghost" size="sm" icon="plus" to="/cabinet/buy">Ещё подписка</Button>}
-    </header></WinterScene>
-    <WinterGreeting winter={winter} />
+    </header>
     {payment.notice && <div className="cabinet-status" role="status">
       {payment.notice} <Button size="sm" variant="ghost" onClick={payment.check}>Проверить</Button>
     </div>}
@@ -185,7 +185,7 @@ export default function Home() {
         : keys.error && !keys.data ? <ErrorBox error={keys.error} onRetry={keys.reload} />
           : list.length === 0 ? <QuickBuy trial={trialAvailable} onTrial={takeTrial} trialBusy={trialBusy} />
             : <>
-              <SubscriptionCard sub={primary} tariffs={tariffs} actions={actions} onDevices={setDevicesSub} featured winterHat={winter?.decorations} details={primaryDetails.data} />
+              <SubscriptionCard sub={primary} tariffs={tariffs} actions={actions} onDevices={setDevicesSub} featured details={primaryDetails.data} />
               {other.map((sub) => <SubscriptionCard key={sub.client_id} sub={sub} tariffs={tariffs} actions={actions} onDevices={setDevicesSub} />)}
               {allowExtra && <Link className="subscriptions-add" to="/cabinet/buy"><Icon name="plus" size={17} />Ещё подписка</Link>}
             </>}

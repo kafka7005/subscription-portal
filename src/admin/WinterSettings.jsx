@@ -1,5 +1,5 @@
-import { Button, Card, Input, Toggle } from '../ui/index.jsx';
-import { WinterGreeting, WinterScene, winterEndsOn } from '../ui/Winter.jsx';
+import { Button, Card, Input, Select, Toggle } from '../ui/index.jsx';
+import { WinterScene, winterEndsOn } from '../ui/Winter.jsx';
 
 export default function WinterSettings({ winter, saved, onChange, onSave, busy }) {
   const expired = Date.now() >= winterEndsOn(saved.endsOn);
@@ -15,30 +15,24 @@ export default function WinterSettings({ winter, saved, onChange, onSave, busy }
           <div className="cell-main"><strong>Зимнее оформление</strong><span>После сохранения эффекты увидят посетители сайта.</span></div>
           <Toggle label="Включить зимнее оформление" checked={winter.enabled} disabled={busy} onChange={enabled => onChange({ enabled })} />
         </div>
+        <Select label="Снег на лендинге" value={winter.snow ? winter.density : 'off'} disabled={busy}
+          options={[
+            { value: 'off', label: 'Без снега' },
+            { value: 'light', label: 'Редкий снег' },
+            { value: 'normal', label: 'Спокойный снегопад' },
+            { value: 'dense', label: 'Густой снегопад' },
+          ]} onChange={event => {
+            const density = event.target.value;
+            onChange(density === 'off' ? { snow: false } : { snow: true, density });
+          }} />
         <div className="winter-setting-row">
-          <div className="cell-main"><strong>Снег</strong><span>Поверх первого экрана лендинга.</span></div>
-          <Toggle label="Показывать снег" checked={winter.snow} disabled={busy} onChange={snow => onChange({ snow })} />
+          <div className="cell-main"><strong>Мандарины</strong><span>В углу лендинга и рядом с заголовком кабинета.</span></div>
+          <Toggle label="Показывать мандарины" checked={winter.citrus} disabled={busy} onChange={citrus => onChange({ citrus })} />
         </div>
         <div className="winter-setting-row">
-          <div className="cell-main"><strong>Морозный свет</strong><span>Холодные блики по краям первого экрана.</span></div>
-          <Toggle label="Показывать морозный свет" checked={winter.frost} disabled={busy} onChange={frost => onChange({ frost })} />
+          <div className="cell-main"><strong>Хвоя</strong><span>Веточка отдельно или в паре с мандаринами.</span></div>
+          <Toggle label="Показывать хвою" checked={winter.pine} disabled={busy} onChange={pine => onChange({ pine })} />
         </div>
-        <div className="winter-setting-row">
-          <div className="cell-main"><strong>Праздничный фон</strong><span>Мишура, хвоя и мандарины на лендинге и главной кабинета.</span></div>
-          <Toggle label="Показывать праздничный фон" checked={winter.backdrop} disabled={busy} onChange={backdrop => onChange({ backdrop })} />
-        </div>
-        <div className="winter-setting-row">
-          <div className="cell-main"><strong>Новогодняя шапка</strong><span>На значке основной подписки.</span></div>
-          <Toggle label="Украшать значок подписки" checked={winter.decorations} disabled={busy} onChange={decorations => onChange({ decorations })} />
-        </div>
-        <div className="winter-setting-row">
-          <div className="cell-main"><strong>Поздравление</strong><span>На лендинге и главной кабинета.</span></div>
-          <Toggle label="Показывать поздравление" checked={winter.greeting} disabled={busy} onChange={greeting => onChange({ greeting })} />
-        </div>
-        {winter.greeting && <div className="stack">
-          <Input label="Русский текст" placeholder="Использовать поздравление по умолчанию" maxLength={160} value={winter.text} disabled={busy} onChange={e => onChange({ text: e.target.value })} />
-          <Input label="Английский текст" placeholder="Использовать поздравление по умолчанию" maxLength={160} value={winter.textEn} disabled={busy} onChange={e => onChange({ textEn: e.target.value })} />
-        </div>}
         <Input label="Последний день показа" hint="Включительно, по Москве. Пустое поле оставляет оформление до ручного отключения."
           type="date" max="2099-12-31" value={winter.endsOn} disabled={busy} onChange={e => onChange({ endsOn: e.target.value })} />
         <div className="winter-publish">
@@ -49,14 +43,9 @@ export default function WinterSettings({ winter, saved, onChange, onSave, busy }
     </Card>
     <aside className="winter-preview" aria-label="Предпросмотр зимнего оформления">
       <h2>Предпросмотр эффектов</h2>
-      <WinterScene snow={winter.snow} frost={winter.frost} backdrop={winter.backdrop}>
+      <WinterScene winter={winter}>
         <div className="winter-preview-scene" aria-hidden="true" />
       </WinterScene>
-      {winter.decorations && <div className="winter-preview-pass">
-        <strong>Основная подписка</strong>
-        <span className="winter-pass-mark" data-hat="true"><span className="winter-preview-mark" aria-hidden="true" /><span className="winter-hat" aria-hidden="true" /></span>
-      </div>}
-      <WinterGreeting winter={winter} />
     </aside>
   </div>;
 }

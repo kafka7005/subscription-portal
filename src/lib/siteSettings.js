@@ -13,21 +13,17 @@ export const SITE_SLUG = 'kz-site';
 export const docSlug = (slug) => `kz-doc-${slug}`;
 const BLOCK_TYPE = 'kz-data';
 
-const WINTER_DEFAULTS = { enabled: false, snow: true, frost: true, backdrop: true, decorations: true, greeting: false, text: '', textEn: '', endsOn: '' };
+const WINTER_DEFAULTS = { enabled: false, snow: true, density: 'normal', citrus: false, pine: false, endsOn: '' };
 
 function normalizeWinter(data) {
-  const text = value => typeof value === 'string' ? value.slice(0, 160) : '';
   const end = typeof data?.endsOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.endsOn) ? data.endsOn : '';
   const parsed = new Date(end + 'T00:00:00Z');
   return {
     enabled: data?.enabled === true,
     snow: data?.snow !== false,
-    frost: data?.frost !== false,
-    backdrop: data?.backdrop !== false,
-    decorations: data?.decorations !== false,
-    greeting: data?.greeting === true,
-    text: text(data?.text),
-    textEn: text(data?.textEn),
+    density: ['light', 'normal', 'dense'].includes(data?.density) ? data.density : WINTER_DEFAULTS.density,
+    citrus: data?.citrus === true,
+    pine: data?.pine === true,
     endsOn: Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === end ? end : '',
   };
 }

@@ -13,7 +13,27 @@ export const SITE_SLUG = 'kz-site';
 export const docSlug = (slug) => `kz-doc-${slug}`;
 const BLOCK_TYPE = 'kz-data';
 
+const WINTER_DEFAULTS = { enabled: false, snow: true, frost: true, backdrop: true, decorations: true, greeting: false, text: '', textEn: '', endsOn: '' };
+
+function normalizeWinter(data) {
+  const text = value => typeof value === 'string' ? value.slice(0, 160) : '';
+  const end = typeof data?.endsOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.endsOn) ? data.endsOn : '';
+  const parsed = new Date(end + 'T00:00:00Z');
+  return {
+    enabled: data?.enabled === true,
+    snow: data?.snow !== false,
+    frost: data?.frost !== false,
+    backdrop: data?.backdrop !== false,
+    decorations: data?.decorations !== false,
+    greeting: data?.greeting === true,
+    text: text(data?.text),
+    textEn: text(data?.textEn),
+    endsOn: Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === end ? end : '',
+  };
+}
+
 export const DEFAULT_SITE = {
+  winter: WINTER_DEFAULTS,
   landing_tariff_group: '',
   maintenance: { enabled: false, title: 'Ведём технические работы', text: 'Сайт скоро снова заработает. Подписки и VPN работают как обычно.' },
   banner: { enabled: false, text: '', tone: 'info', link_text: '', link_url: '' },
@@ -55,6 +75,7 @@ export async function writeKzPage(slug, data, title) {
 
 export function mergeSite(data) {
   return {
+    winter: normalizeWinter(data?.winter),
     landing_tariff_group: typeof data?.landing_tariff_group === 'string' ? data.landing_tariff_group.trim() : '',
     maintenance: { ...DEFAULT_SITE.maintenance, ...(data?.maintenance || {}) },
     banner: { ...DEFAULT_SITE.banner, ...(data?.banner || {}) },

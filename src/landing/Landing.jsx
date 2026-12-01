@@ -1,3 +1,4 @@
+import { useWinter, WinterGreeting, WinterScene } from '../ui/Winter.jsx';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Header from './components/Header.jsx';
@@ -19,6 +20,7 @@ import { useApplyCabinetTheme } from '../lib/theme.js';
 export default function Landing() {
   // Keep marketing dark, while giving login dialogs the shared graphite tokens.
   useApplyCabinetTheme(false);
+  const winter = useWinter();
   const navigate = useNavigate();
   const location = useLocation();
   const { me, config } = useAuth();
@@ -84,8 +86,11 @@ export default function Landing() {
     <a className="skip-link" href="#plans">{copy.skip}</a>
     <Header copy={copy} locale={locale} width={width} onLocaleChange={setLocale} onOpen={onOpen} loggedIn={Boolean(me)} />
     <main>
-      <Hero copy={copy} width={width} onOpen={onOpen} />
+      <WinterScene snow={winter?.snow} frost={winter?.frost} backdrop={winter?.backdrop} locale={locale}>
+        <Hero copy={copy} width={width} onOpen={onOpen} />
+      </WinterScene>
       <div {...frameProps}>
+        <WinterGreeting winter={winter} locale={locale} />
         <Pricing copy={copy} locale={locale} layout={layout} onCheckout={onCheckout} />
         <LandingReviews locale={locale} />
         <SubscriptionFaq copy={copy} />

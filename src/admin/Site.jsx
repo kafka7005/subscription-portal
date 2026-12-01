@@ -1,3 +1,4 @@
+import WinterSettings from './WinterSettings.jsx';
 import ReviewModeration from './ReviewModeration.jsx';
 import SiteUpdates from './SiteUpdates.jsx';
 import ModuleUpdates from './ModuleUpdates.jsx';
@@ -122,7 +123,7 @@ export default function SiteAdmin() {
 
   return <>
     <PageHead title="Сайт" subtitle="Технические работы, плашка и меню кабинета, FAQ, страница загрузки, документы." />
-    <Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[...(isAdmin ? [{ value: 'updates', label: 'Обновления' }] : []), { value: 'maintenance', label: 'Технические работы' }, { value: 'banner', label: 'Плашка' }, { value: 'status', label: 'Статус сервиса' }, { value: 'landing', label: 'Лендинг' }, { value: 'menu', label: 'Меню' }, ...(isAdmin ? [{ value: 'reviews', label: 'Отзывы' }] : []), { value: 'faq', label: 'FAQ' }, { value: 'downloads', label: 'Загрузка' }, { value: 'docs', label: 'Документы' }]} />
+    <Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[...(isAdmin ? [{ value: 'updates', label: 'Обновления' }] : []), { value: 'maintenance', label: 'Технические работы' }, { value: 'banner', label: 'Плашка' }, { value: 'status', label: 'Статус сервиса' }, { value: 'landing', label: 'Лендинг' }, { value: 'winter', label: 'Зимнее оформление' }, { value: 'menu', label: 'Меню' }, ...(isAdmin ? [{ value: 'reviews', label: 'Отзывы' }] : []), { value: 'faq', label: 'FAQ' }, { value: 'downloads', label: 'Загрузка' }, { value: 'docs', label: 'Документы' }]} />
 
     {tab === 'updates' && isAdmin && <div className="stack"><SiteUpdates /><ModuleUpdates /></div>}
     {tab === 'maintenance' && <Card>
@@ -172,6 +173,8 @@ export default function SiteAdmin() {
       </Card>
     </div>}
 
+    {tab === 'winter' && <WinterSettings winter={site.winter} saved={JSON.parse(saved).winter} busy={busy}
+      onChange={patch => set('winter', patch)} onSave={() => save(site, 'Зимнее оформление сохранено')} />}
     {tab === 'landing' && <LandingTariffs saved={site.landing_tariff_group} busy={busy}
       onSave={group => save({ ...site, landing_tariff_group: group }, 'Тарифы лендинга сохранены')} />}
 

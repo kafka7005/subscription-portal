@@ -20,3 +20,9 @@ dialog .sbp-checkout { scroll-margin-block-start: 1rem; }
 .sbp-result > svg { flex: none; color: var(--cab-accent-ink, currentColor); }
 .sbp-result strong { display: block; font-size: 1.15rem; }
 .sbp-result p { margin-top: 6px; }
+
+@media (min-width: 1101px) {
+  .checkout-grid > .sbp-inline { position: sticky; top: 84px; }
+  .checkout-grid > .sbp-inline .sbp-checkout { max-height: calc(100dvh - 100px); overflow-y: auto; }
+  .checkout-grid > .sbp-inline .sbp-code { width: min(100%, 290px, max(144px, calc(100dvh - 330px))); }
+}

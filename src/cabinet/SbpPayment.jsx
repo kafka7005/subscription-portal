@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
@@ -44,33 +44,9 @@ export function useCheckoutPayment(scope) {
   return { paymentId, subscription: paymentId ? saved.subscription : null, openPayment, clearPayment: () => setPaymentId(null) };
 }
 
-export function InlineSbpPayment({ id, onDismiss, ...props }) {
-  const [open, setOpen] = useState(true);
-  const dialog = useRef(null);
-  const resume = useRef(null);
-  useLayoutEffect(() => {
-    if (!open) return;
-    const element = dialog.current;
-    element.showModal();
-    return () => { if (element.open) element.close(); };
-  }, [open, id]);
-  function dismiss() {
-    if (onDismiss) onDismiss();
-    else {
-      setOpen(false);
-      requestAnimationFrame(() => resume.current?.focus({ preventScroll: true }));
-    }
-  }
-  return <section className="sbp-inline">
-    {!open && <button className="btn btn-primary" type="button" ref={resume} onClick={() => setOpen(true)}>Вернуться к оплате СБП</button>}
-    {open && <dialog className="modal sbp-stage" ref={dialog} aria-label="Оплата через СБП"
-      onCancel={event => { event.preventDefault(); event.stopPropagation(); dismiss(); }}>
-      <div className="sbp-stage-head">
-        <button type="button" className="btn btn-ghost" onClick={dismiss}><Icon name="back" size={16} />Назад</button>
-        <img src={mark} width="26" height="26" alt="СБП" />
-      </div>
-      <Payment key={id} id={id} {...props} />
-    </dialog>}
+export function InlineSbpPayment({ id, ...props }) {
+  return <section className="sbp-inline" aria-label="Оплата через СБП">
+    <Payment key={id} id={id} {...props} />
   </section>;
 }
 
@@ -83,6 +59,20 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
   const info = details.data;
   const state = terminal || info?.state;
   const pending = state === 'pending' || state === 'processing';
+
+  const bankHeading = useRef(null);
+  const scrolledToBanks = useRef(false);
+  useEffect(() => {
+    // The directory arrives after the spinner. Scroll once, without focusing the search field.
+    if (device === 'desktop' || state !== 'pending' || !bankHeading.current || scrolledToBanks.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (!bankHeading.current) return;
+      scrolledToBanks.current = true;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      bankHeading.current.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [device, state]);
 
   const [result, setResult] = useState(null);
   const awaitingSubscription = state === 'paid' && Boolean(subscription?.baseline) && !result;
@@ -127,7 +117,7 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
   if (details.error) return <div className="sbp-checkout"><ErrorBox error={details.error} /><Button onClick={() => details.reload()}>Повторить проверку</Button></div>;
   const members = info?.members?.filter(bank => bank.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) || [];
   return <Card className="sbp-checkout">
-    <div className="sbp-heading"><h1>Оплата через СБП</h1></div>
+    <div className="sbp-heading"><img src={mark} width="20" height="20" alt="" /><h1>Оплата через СБП</h1></div>
     {info?.amount && <strong className="sbp-amount">{rub(Number(info.amount))}</strong>}
     <div role="status" aria-live="polite">
       {state === 'paid' && <div className="sbp-result">
@@ -145,7 +135,7 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
       <img className="sbp-code" src={info.qr} alt="QR-код для оплаты через СБП" />
       <p>Откройте приложение банка и отсканируйте QR-код.</p>
     </> : <>
-      <h2>Выберите банк</h2>
+      <h2 className="sbp-bank-heading" ref={bankHeading}>Выберите банк</h2>
       {info.directory_unavailable ? <>
         <p>Список банков временно недоступен.</p>
         <Button onClick={() => details.reload()}>Загрузить ещё раз</Button>
@@ -169,7 +159,7 @@ export default function SbpPayment() {
   const { id } = useParams();
   const navigate = useNavigate();
   useDocumentTitle('Оплата через СБП');
-  return <InlineSbpPayment key={id} id={id} doneLabel="В личный кабинет"
-    onDismiss={() => navigate('/cabinet/payments', { replace: true })}
-    onDone={paid => navigate(paid ? '/cabinet' : '/cabinet/payments', { replace: true })} />;
+  return <><Payment key={id} id={id} doneLabel="В личный кабинет"
+    onDone={paid => navigate(paid ? '/cabinet' : '/cabinet/payments', { replace: true })} />
+    <Button variant="ghost" to="/cabinet/payments">К платежам</Button></>;
 }

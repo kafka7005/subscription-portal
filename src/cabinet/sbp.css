@@ -12,30 +12,11 @@
 .sbp-banks a span:last-child { margin-inline-start: auto; }
 .sbp-checkout [role=status]:empty { display: none; }
 
-html:has(.sbp-stage[open]) { overflow: hidden; }
-dialog.modal.sbp-stage {
-  box-sizing: border-box; position: fixed; inset: 0; margin: auto;
-  width: min(30rem, calc(100% - 32px)); max-height: calc(100dvh - 32px);
-  overscroll-behavior: contain;
-}
-.sbp-stage-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px 0; }
-.sbp-stage .sbp-checkout { width: 100%; margin: 0; padding: 20px 24px 24px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.sbp-inline { min-width: 0; align-self: start; }
+.sbp-inline .sbp-checkout { width: 100%; max-width: none; }
+.sbp-bank-heading { scroll-margin-block-start: calc(5rem + env(safe-area-inset-top)); }
+dialog .sbp-bank-heading { scroll-margin-block-start: 1rem; }
 .sbp-result { display: flex; align-items: flex-start; gap: 12px; }
 .sbp-result > svg { flex: none; color: var(--cab-accent-ink, currentColor); }
 .sbp-result strong { display: block; font-size: 1.15rem; }
 .sbp-result p { margin-top: 6px; }
-@media (max-width: 760px) {
-  html dialog.modal.sbp-stage {
-    width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh;
-    margin: 0; border: 0; border-radius: 0;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  }
-  .sbp-stage-head { padding: 12px 16px 0; }
-  .sbp-stage .sbp-checkout { padding: 16px; }
-  .sbp-stage .sbp-banks { max-height: none; overflow: visible; }
-}
-@media (max-width: 760px) and (min-height: 440px) {
-  .sbp-stage[open]:has(.sbp-banks) { display: flex; flex-direction: column; }
-  .sbp-stage:has(.sbp-banks) .sbp-checkout { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  .sbp-stage .sbp-banks { flex: 1; min-height: 4rem; overflow-y: auto; }
-}

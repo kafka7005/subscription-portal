@@ -188,12 +188,12 @@ function Checkout({ renewId }) {
     }
   };
 
-  if (paymentId) return <InlineSbpPayment id={paymentId} subscription={subscription} doneLabel="В личный кабинет" onDone={paid => {
+  const payment = paymentId && <InlineSbpPayment id={paymentId} subscription={subscription} doneLabel="В личный кабинет" onDone={paid => {
     if (paid) { summary.reload(true); navigate('/cabinet', { replace: true }); }
     else { clearPayment(); setPaying(false); }
   }} />;
 
-  if (pending && !paying && retryReference !== pending) {
+  if (!payment && pending && !paying && retryReference !== pending) {
     const messages = {unconfirmed:'Результат требует сверки. Сообщите поддержке номер операции.', processing:'Бот ещё не подтвердил результат. Сохраните номер операции для поддержки.',
       payment_created:'Платёж создан. Подтверждение от кассы пока не получено.',
       not_found:'Бот пока не получил запрос. Можно безопасно повторить с тем же номером.',
@@ -220,17 +220,17 @@ function Checkout({ renewId }) {
         }
       }}>Завершить после сверки</Button>}</div></>;
   }
-  if (!renewId && previewError?.data?.detail?.code === 'single_subscription') return <>
+  if (!payment && !renewId && previewError?.data?.detail?.code === 'single_subscription') return <>
     <PageHead title="У вас уже есть подписка" subtitle="Откройте её в личном кабинете, чтобы посмотреть условия и продлить срок." />
     <div className="row"><Button to="/cabinet">Мои подписки</Button>
       <Button variant="secondary" onClick={() => setRetry(n => n + 1)}>Проверить снова</Button></div>
   </>;
-  if (tariffsState.error) return <ErrorBox error={tariffsState.error} />;
+  if (tariffsState.error) return payment || <ErrorBox error={tariffsState.error} />;
   if (!tariffsState.data || (renewId && renewKey.loading)) return <Spinner />;
-  if (renewKey.error) return <ErrorBox error={renewKey.error} onRetry={renewKey.reload} />;
+  if (renewKey.error) return payment || <ErrorBox error={renewKey.error} onRetry={renewKey.reload} />;
   if (fromLanding && landing.loading) return <Spinner />;
-  if (fromLanding && landing.error) return <ErrorBox error={landing.error} onRetry={landing.reload} />;
-  if (!tariffs.length) return <PageHead back="/cabinet" title="Нет доступных тарифов" />;
+  if (fromLanding && landing.error) return payment || <ErrorBox error={landing.error} onRetry={landing.reload} />;
+  if (!tariffs.length) return payment || <PageHead back="/cabinet" title="Нет доступных тарифов" />;
   const rk = renewKey.data;
 
   const button = <Button size="lg" className="btn-block pay-btn" busy={paying} disabled={!consent.ready || !preview || stale || previewError || (toPay > 0 && !choice.provider)} onClick={pay} iconRight="arrow">
@@ -249,7 +249,7 @@ function Checkout({ renewId }) {
     </div>}
 
     <div className="checkout-grid">
-      <div className="stack" style={{ gap: 16 }}>
+      <div className="stack" inert={Boolean(paymentId)} style={{ gap: 16 }}>
         <Step n={++n} title="Срок" hint="Чем дольше — тем дешевле месяц" done={Boolean(tariff)}>
           {fromLanding && !tariff && <p className="muted">Выбранный на лендинге тариф больше недоступен. Выберите другой.</p>}
           {renewId && !tariff && <p className="muted">Прежний тариф недоступен для выбора. Выберите новый тариф для продления.</p>}
@@ -291,7 +291,7 @@ function Checkout({ renewId }) {
         </Step>}
       </div>
 
-      {ready && <Summary eyebrow={sw ? 'Смена тарифа' : renewId ? 'Продление' : 'Service Portal'}
+      {(ready || payment) && <Summary payment={payment} eyebrow={sw ? 'Смена тарифа' : renewId ? 'Продление' : 'Service Portal'}
         consents={<PaymentConsents consent={consent} />}
         extra={sw && <div className="switch-note">
           <Icon name="refresh" size={18} />

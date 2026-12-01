@@ -45,13 +45,12 @@ export default function AddonsModal({ open, onClose, sub }) {
   };
 
   const nothing = preview && preview.final_price_rub <= 0;
-  if (open && paymentId) return <InlineSbpPayment id={paymentId} paidMessage="Оплата дополнительных устройств подтверждена" doneLabel="К устройствам"
-    onDismiss={() => onClose(false)} onDone={paid => { clearPayment(); onClose(paid); }} />;
   return <Modal open={open} onClose={() => onClose(false)} title="Добавить устройства"
-    footer={<Button busy={busy} disabled={!consent.ready || !preview || !selected || (toPay > 0 && !choice.provider)} onClick={apply} className="btn-block" iconRight="arrow">
+    footer={!paymentId && <Button busy={busy} disabled={!consent.ready || !preview || !selected || (toPay > 0 && !choice.provider)} onClick={apply} className="btn-block" iconRight="arrow">
       {toPay > 0 ? `Оплатить ${rub(choice.gross)}` : nothing ? 'Применить' : `Списать ${rub(preview?.final_price_rub || 0)} с баланса`}
     </Button>}>
-    {error ? <ErrorBox error={error} /> : !preview ? <Spinner /> : !preview.device_options?.length
+    {paymentId ? <InlineSbpPayment id={paymentId} paidMessage="Оплата дополнительных устройств подтверждена" doneLabel="К устройствам"
+      onDone={paid => { clearPayment(); onClose(paid); }} /> : error ? <ErrorBox error={error} /> : !preview ? <Spinner /> : !preview.device_options?.length
       ? <p className="muted">Для этой подписки докупка устройств недоступна.</p>
       : <>
         <p className="muted">Сейчас: {devicesText(preview.current_device_limit || sub.device_limit || 1)}. Выберите новое количество — доплата считается за оставшийся срок подписки.</p>

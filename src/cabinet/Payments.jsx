@@ -1,3 +1,5 @@
+import HistoryPayment from './HistoryPayment.jsx';
+import NewTicket from './NewTicket.jsx';
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -97,6 +99,8 @@ export default function Payments() {
   const { config } = useAuth();
   const { summary } = useOutletContext();
   const [balanceOpen, setBalanceOpen] = useState(false);
+  const [entry, setEntry] = useState(null);
+  const [draft, setDraft] = useState(null);
   const [autopayOpen, setAutopayOpen] = useState(false);
   const state = useLoad(async signal => {
     const data = await api.get('/auth/me/payments', { limit: 100 }, { signal });
@@ -104,7 +108,7 @@ export default function Payments() {
   }, []);
   const topUp = Boolean(config?.features?.balance_enabled);
   return <>
-    <PageHead title="Платежи" subtitle="Баланс и история оплат. Если оплата прошла, а подписка не появилась — напишите в поддержку с датой и суммой."
+    <PageHead title="Платежи" subtitle="Откройте операцию, чтобы проверить результат или продолжить оплату по СБП."
       actions={<Button icon="card" onClick={() => setAutopayOpen(true)}>Автоплатежи</Button>} />
     <div className={`payments-layout ${topUp ? 'grid grid-main' : ''}`}>
       <Card title="История" className="payments-history" actions={<Button size="sm" variant="secondary" icon="wallet" onClick={() => setBalanceOpen(true)}>Почему изменился баланс?</Button>}>
@@ -117,10 +121,16 @@ export default function Payments() {
             { key: 'purpose', title: 'Назначение', className: 'cell-primary', render: (p) => <div className="cell-main"><strong>{PURPOSE[p.purpose] || p.purpose || 'Оплата'}</strong><span>{p.provider || ''}</span></div> },
             { key: 'status', title: 'Статус', render: (p) => <Badge tone={paymentTone(p.status)}>{paymentStatusLabel[String(p.status).toLowerCase()] || p.status}</Badge> },
             { key: 'amount', title: 'Сумма', className: 'num', render: (p) => <strong>{money(p.amount, p.currency)}</strong> },
+            { key: 'details', title: '', render: p => <Button size="sm" variant="ghost" onClick={() => setEntry(p)}>Подробнее</Button> },
           ]} />}</Loadable>
       </Card>
       {topUp && <TopUp onPaid={() => { summary.reload(true); state.reload(true); }} balance={summary.data?.balance || 0} />}
     </div>
+    {entry && <HistoryPayment key={entry.provider + ':' + entry.id} row={entry} purpose={PURPOSE[entry.purpose] || entry.purpose || 'Оплата'}
+      support={config?.features?.support_tickets_enabled !== false} onClose={() => setEntry(null)}
+      onUpdate={() => { summary.reload(true); state.reload(true); }}
+      onHelp={next => { setEntry(null); setDraft(next); }} />}
+    {draft && <NewTicket open draft={draft} onClose={() => setDraft(null)} />}
     {balanceOpen && <BalanceHistory onClose={() => setBalanceOpen(false)} />}
     {autopayOpen && <AutopayManagement onClose={() => setAutopayOpen(false)} />}
   </>;

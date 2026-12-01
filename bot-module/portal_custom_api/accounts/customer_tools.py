@@ -95,4 +95,6 @@ def get_router():
                 "items": [{"id": f"{row['kind']}-{row['id']}", "created_at": iso(row["at"]),
                            "kind": row["kind"], "amount": row["amount"]} for row in rows[:limit]]}
 
+    from ..payments.history_result import router as payment_results
+    router.include_router(payment_results)
     return router

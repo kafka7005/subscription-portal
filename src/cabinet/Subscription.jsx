@@ -1,3 +1,5 @@
+import ConnectionCheck from './ConnectionCheck.jsx';
+import NewTicket from './NewTicket.jsx';
 import { useEffect, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -74,6 +76,7 @@ export default function Subscription() {
   const connection = useLoad((signal) => api.get(`/keys/${enc(clientId)}/connection`, null, { signal }).catch(() => null), [clientId]);
   const devicesState = useLoad((signal) => api.get(`/keys/${enc(clientId)}/devices`, { force_web: true }, { signal }).catch(() => ({ devices: [], total: 0, unavailable: true })), [clientId]);
   const actionsCfg = useLoad((signal) => api.get('/keys/actions-config', null, { signal }).catch(() => ({})), []).data || {};
+  const [ticketDraft, setTicketDraft] = useState(null);
   const [modal, setModal] = useState(null);
   const sub = keys.data?.find((k) => k.client_id === clientId);
   const d = details.data;
@@ -90,7 +93,6 @@ export default function Subscription() {
   const list = devicesState.data;
   const used = !list?.unavailable && Array.isArray(list?.devices) ? list.devices.length
     : connection.data?.connected_devices ?? null;
-  const full = d.device_limit > 0 && used != null && used >= d.device_limit;
   const online = connection.data?.is_online;
   const showDevices = () => {
     setModal(null);
@@ -109,6 +111,7 @@ export default function Subscription() {
     <PageHead back="/cabinet" title={d.alias || cleanName(d.tariff_name) || 'Подписка'}
       subtitle={<span className="row"><Badge tone={status.tone}>{status.label}</Badge><span>{left.expired ? `закончилась ${date(d.expiry_time)}` : `до ${date(d.expiry_time)} · ${left.text}`}</span></span>}
       actions={<>
+        <Button size="sm" variant="ghost" icon="help" onClick={() => setModal('diagnostics')}>Не работает VPN</Button>
         <SubscriptionQr clientId={clientId} enabled={actionsCfg.qr_enabled === true} />
         {!left.expired && !d.is_frozen && subscriptionUrl(sub) && <Button icon="device" href={subscriptionUrl(sub)} target="_blank" rel="noopener noreferrer">Подключить</Button>}
         {d.can_renew !== false && actionsCfg.renew_enabled !== false && <Button variant="secondary" icon="refresh" to={`/cabinet/buy?renew=${enc(clientId)}`}>Продлить</Button>}
@@ -159,30 +162,17 @@ export default function Subscription() {
           <div className="action-list">
             <button type="button" onClick={() => setModal('rename')}><Icon name="tag" /><span>Переименовать</span><Icon name="arrow" size={16} /></button>
             {actions.can_change_location && actionsCfg.country_change_enabled !== false && config?.features?.country_selection_enabled && <button type="button" onClick={() => setModal('location')}><Icon name="globe" /><span>Сменить локацию</span><Icon name="arrow" size={16} /></button>}
-            <button type="button" onClick={() => setModal('diagnostics')}><Icon name="help" /><span>Не удаётся подключиться?</span><Icon name="arrow" size={16} /></button>
             {actions.can_delete && actionsCfg.delete_enabled !== false && <button type="button" className="danger" onClick={deleteSub}><Icon name="trash" /><span>Удалить подписку</span><Icon name="arrow" size={16} /></button>}
           </div>
         </Card>
       </div>
     </div>
 
-    <Modal open={modal === 'diagnostics'} onClose={() => setModal(null)} title="Проверка подключения">
-      <div className="stack">
-        <KeyValue items={[
-          ['Подписка', status.label], ['Действует до', dateTime(d.expiry_time)],
-          ['Сейчас в сети', online == null ? 'Нет данных' : online ? 'Да' : 'Нет'],
-          connection.data?.online_at && ['Последняя активность', dateTime(connection.data.online_at)],
-          ['Привязано устройств', used ?? 'Нет данных'],
-          ['Мест в подписке', d.device_limit == null ? 'Нет данных' : d.device_limit || 'Без ограничения'],
-        ]} />
-        <p>{d.is_frozen ? 'Подписка заморожена. Уточните условия активации в поддержке.'
-          : left.expired ? 'Срок подписки закончился. Для подключения её нужно продлить.'
-          : full ? 'Все места заняты. Проверьте список устройств перед подключением нового.'
-          : 'Откройте приложение, обновите подписку и попробуйте подключиться ещё раз.'}</p>
-        {full && <Button variant="secondary" icon="device" onClick={showDevices}>Посмотреть устройства</Button>}
-        {config?.features?.support_tickets_enabled !== false && <Button icon="chat" to={`/cabinet/support?ref=${enc(clientId)}`}>Написать в поддержку</Button>}
-      </div>
-    </Modal>
+    {modal === 'diagnostics' && <ConnectionCheck clientId={clientId}
+      canRenew={d.can_renew !== false && actionsCfg.renew_enabled !== false}
+      support={config?.features?.support_tickets_enabled !== false} onDevices={showDevices} onClose={() => setModal(null)}
+      onHelp={draft => { setModal(null); setTicketDraft(draft); }} />}
+    {ticketDraft && <NewTicket open refId={clientId} draft={ticketDraft} onClose={() => setTicketDraft(null)} />}
     <RenameModal open={modal === 'rename'} sub={d} onClose={() => setModal(null)} onSaved={reloadAll} />
     {modal === 'addons' && <AddonsModal open sub={d} onClose={(changed) => { setModal(null); if (changed) reloadAll(); }} />}
     {modal === 'location' && <LocationModal open sub={d} onClose={(changed) => { setModal(null); if (changed) reloadAll(); }} />}

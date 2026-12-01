@@ -1,3 +1,4 @@
+import sbpMark from './sbp-mark.svg';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -59,6 +60,7 @@ export function PaymentPicker({ choice, compact = false }) {
     {providers.map((p) => <button key={p.id} type="button" role="radio" aria-checked={provider === p.id} className="provider-option" onClick={() => setProvider(p.id)}>
       <span className="radio-dot" aria-hidden="true" />
       <span>{p.label}</span>
+      {p.id === 'YOOKASSA_SBP' && <img src={sbpMark} alt="" width="22" height="22" />}
     </button>)}
   </div>{choice.quoteError && <p className="notice notice-warn" role="alert">Не удалось рассчитать комиссию. <button type="button" onClick={choice.retryQuote}>Повторить</button></p>}</>;
 }
@@ -68,7 +70,7 @@ export function FeeLine({ choice }) {
   return <div className="kv-row"><dt>Комиссия кассы</dt><dd>{rub(choice.fee)}</dd></div>;
 }
 
-export const returnUrls = () => ({
-  success_url: `${window.location.origin}/payment/success`,
+export const returnUrls = (provider) => ({
+  success_url: `${window.location.origin}/payment/success${provider === 'YOOKASSA_SBP' ? '?sbp=qr' : ''}`,
   failure_url: `${window.location.origin}/payment/fail`,
 });

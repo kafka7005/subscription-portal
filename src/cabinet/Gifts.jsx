@@ -61,7 +61,7 @@ function BuyGift({ onCreated, balance }) {
     try {
       const res = await api.post('/gifts/create', {
         tariff_id: tariff.id, selected_device_limit: deviceOptions ? devices : undefined, autopay_consent: false,
-        provider_id: toPay > 0 ? choice.provider : undefined, accepted_gross_amount: toPay > 0 ? choice.acceptedGross : undefined, ...returnUrls(),
+        provider_id: toPay > 0 ? choice.provider : undefined, accepted_gross_amount: toPay > 0 ? choice.acceptedGross : undefined, ...returnUrls(choice.provider),
       });
       if (res.payment_url) { window.location.assign(res.payment_url); return; }
       toast(res.message || 'Подарок создан');

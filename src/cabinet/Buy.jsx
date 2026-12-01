@@ -153,7 +153,7 @@ function Checkout({ renewId }) {
     try {
       const endpoint = '/portal/checkout/'+reference+(renewId ? '/renew/'+encodeURIComponent(renewId) : '/purchase');
       const res = await api.post(endpoint, {
-        ...body, ...consent.payload, provider_id: toPay ? choice.provider : undefined, accepted_gross_amount: toPay ? choice.acceptedGross : undefined, ...checkoutReturnUrls(returnUrls(), reference),
+        ...body, ...consent.payload, provider_id: toPay ? choice.provider : undefined, accepted_gross_amount: toPay ? choice.acceptedGross : undefined, ...checkoutReturnUrls(returnUrls(choice.provider), reference),
       });
       if (!res || typeof res !== 'object') throw new Error('Сервер не подтвердил результат операции');
       if (res.receipt_state) { setPaying(false); return; }

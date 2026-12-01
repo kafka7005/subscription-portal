@@ -33,7 +33,7 @@ function TopUp({ balance }) {
     setBusy(true);
     try {
       const res = await api.post('/payment-links', {
-        amount, currency: 'RUB', provider_id: choice.provider, accepted_gross_amount: choice.acceptedGross, ...returnUrls(),
+        amount, currency: 'RUB', provider_id: choice.provider, accepted_gross_amount: choice.acceptedGross, ...returnUrls(choice.provider),
       });
       if (!res?.payment_url) throw new Error(res?.error || 'Не удалось создать платёж');
       window.location.assign(res.payment_url);

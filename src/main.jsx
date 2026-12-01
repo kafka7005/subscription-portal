@@ -47,6 +47,7 @@ const CabinetLayout = lazy(() => import('./cabinet/CabinetLayout.jsx'));
 const CabinetHome = lazy(() => import('./cabinet/Home.jsx'));
 const Subscription = lazy(() => import('./cabinet/Subscription.jsx'));
 const Buy = lazy(() => import('./cabinet/Buy.jsx'));
+const SbpPayment = lazy(() => import('./cabinet/SbpPayment.jsx'));
 const Payments = lazy(() => import('./cabinet/Payments.jsx'));
 const Partner = lazy(() => import('./cabinet/Partner.jsx'));
 const Gifts = lazy(() => import('./cabinet/Gifts.jsx'));
@@ -158,6 +159,7 @@ function App() {
             <Route index element={<CabinetHome />} />
             <Route path="sub/:clientId" element={<Subscription />} />
             <Route path="buy" element={<Buy />} />
+            <Route path="sbp/:id" element={<SbpPayment />} />
             <Route path="payments" element={<Payments />} />
             <Route path="partner" element={<Partner />} />
             <Route path="gifts" element={<Gifts />} />

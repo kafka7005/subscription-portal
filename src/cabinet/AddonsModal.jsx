@@ -35,7 +35,7 @@ export default function AddonsModal({ open, onClose, sub }) {
     try {
       const res = await api.post(`/keys/${enc(sub.client_id)}/apply-addons`, {
         selected_device_limit: selected, include_device: true, include_traffic: false, autopay_consent: false,
-        provider_id: toPay > 0 ? choice.provider : undefined, accepted_gross_amount: toPay > 0 ? choice.acceptedGross : undefined, ...returnUrls(),
+        provider_id: toPay > 0 ? choice.provider : undefined, accepted_gross_amount: toPay > 0 ? choice.acceptedGross : undefined, ...returnUrls(choice.provider),
       }, { query: { force_web: true } });
       if (res.payment_url) { window.location.assign(res.payment_url); return; }
       toast(res.message || 'Устройства добавлены'); onClose(true);

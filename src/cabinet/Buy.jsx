@@ -8,6 +8,7 @@ import { useDebounced, useDocumentTitle, useLoad } from '../lib/hooks.js';
 import { date, days, devices as devicesText, rub } from '../lib/format.js';
 import { cleanName, loadLandingGroup, siteTariffs, usePublicTariffs } from '../lib/tariffs.js';
 import { Button, ErrorBox, Icon, Input, PageHead, Spinner, useConfirm, useToast } from '../ui/index.jsx';
+import { InlineSbpPayment, useCheckoutPayment } from './SbpPayment.jsx';
 import { PaymentPicker, returnUrls, usePaymentChoice } from './PaymentPicker.jsx';
 import PaymentConsents, { usePaymentConsents } from './PaymentConsents.jsx';
 import { DeviceStepper, Line, PlanPicker, Step, Summary } from './checkout.jsx';
@@ -54,6 +55,7 @@ function Checkout({ renewId }) {
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState(null);
   const [retry, setRetry] = useState(0);
+  const { paymentId, openPayment, clearPayment } = useCheckoutPayment(renewId ? 'renew:' + renewId : 'purchase');
   const [paying, setPaying] = useState(false);
   const storageKey = me?.id ? 'checkout-attempt:'+me.id+':'+(renewId || 'purchase') : null;
   const [pending, setPending] = useState(null);
@@ -80,7 +82,16 @@ function Checkout({ renewId }) {
   const tariff = tariffs.find(t => t.id === Number(wantedId)) ?? (renewId || fromLanding ? null : tariffs[0]);
   const tariffId = tariff?.id;
   const deviceOptions = tariff?.configurable && tariff.device_options?.length ? tariff.device_options : null;
-  const preferredCount = params.get('devices') ?? (renewId ? renewKey.data?.device_limit : 1);
+  // A direct link or a quick term switch may precede the original tariff quote.
+  const needsBase = Boolean(renewId && currentPlan && tariff && currentPlan.id !== tariffId &&
+    deviceOptions && !params.has('devices'));
+  const savedBase = useLoad(async signal => {
+    if (!needsBase) return null;
+    const original = await api.post('/keys/' + encodeURIComponent(renewId) + '/renew',
+      { tariff_id: currentPlan.id, autopay_consent: false }, { query: { preview: true }, signal });
+    return original.new_device_limit ?? null;
+  }, [needsBase, renewId, currentPlan?.id]);
+  const preferredCount = params.get('devices') ?? (renewId ? savedBase.data : 1);
   const count = preferredCount == null ? null : Number(preferredCount);
   const useSavedConfig = Boolean(renewId && tariff && tariffId === renewKey.data?.tariff_id && !params.has('devices'));
   const missingLimit = !useSavedConfig && renewId && deviceOptions && !deviceOptions.includes(count);
@@ -118,7 +129,7 @@ function Checkout({ renewId }) {
 
   const stale = !preview || preview._request !== JSON.stringify(body) || preview._path !== path;
   const quote = !stale && renewId ? preview : null;
-  const baseLimit = useSavedConfig ? quote?.new_device_limit ?? tariff?.device_limit : deviceCount;
+  const baseLimit = useSavedConfig ? quote?.new_device_limit ?? null : missingLimit ? null : deviceCount;
   const finalLimit = quote ? quote.carried_device_limit ?? quote.new_device_limit ?? tariff?.device_limit : baseLimit;
   const deviceLabel = finalLimit == null ? 'По условиям тарифа' : finalLimit === 0 ? 'Без лимита устройств' : devicesText(finalLimit);
   const toPay = preview?.payment_required ? preview.required_amount_rub : 0;
@@ -161,7 +172,7 @@ function Checkout({ renewId }) {
       remember(null);
       if (res.payment_url) {
         saveCheckout(me.id, reference, renewId ? renewKey.data?.baseline : checkoutBaseline(purchaseKeys.data));
-        window.location.assign(res.payment_url);
+        openPayment(res.payment_url);
         return;
       }
       if (res.ok === false) throw new Error(res.message || 'Не удалось оформить');
@@ -232,17 +243,22 @@ function Checkout({ renewId }) {
     </div>}
 
     <div className="checkout-grid">
-      <div className="stack" style={{ gap: 16 }}>
+      <div className="stack" inert={Boolean(paymentId)} style={{ gap: 16 }}>
         <Step n={++n} title="Срок" hint="Чем дольше — тем дешевле месяц" done={Boolean(tariff)}>
           {fromLanding && !tariff && <p className="muted">Выбранный на лендинге тариф больше недоступен. Выберите другой.</p>}
           {renewId && !tariff && <p className="muted">Прежний тариф недоступен для выбора. Выберите новый тариф для продления.</p>}
-          <PlanPicker tariffs={tariffs} value={tariffId} onChange={id => selectParam('tariff', id)} />
+          <PlanPicker tariffs={tariffs} value={tariffId} onChange={id => {
+            if (id === tariffId) return;
+            const next = new URLSearchParams(params);
+            next.set('tariff', String(id));
+            // Preserve the quoted base, excluding devices bought as add-ons.
+            if (renewId && useSavedConfig && baseLimit != null) next.set('devices', String(baseLimit));
+            setParams(next, { replace: true });
+          }} />
         </Step>
-        {deviceOptions && (missingLimit || deviceOptions.length > 1) && <Step n={++n} title="Устройства" hint={useSavedConfig ? 'Базовый лимит подписки' : missingLimit ? 'Выберите количество' : deviceLabel} done={!missingLimit && baseLimit != null}>
-          {missingLimit || !deviceOptions.includes(baseLimit) ? <div>
-            <p className="field-hint">{useSavedConfig ? 'Бот рассчитает продление с текущими параметрами. Здесь можно выбрать другую базу.' : 'Прежний лимит недоступен. Сколько устройств нужно для продления?'}</p>
-            <div className="row" style={{ flexWrap: 'wrap' }}>{deviceOptions.map(n => <Button key={n} variant="secondary" onClick={() => selectParam('devices', n)}>{n === 0 ? 'Без лимита' : devicesText(n)}</Button>)}</div>
-          </div> : <DeviceStepper options={deviceOptions} value={baseLimit} onChange={n => selectParam('devices', n)} />}
+        {deviceOptions && (missingLimit || deviceOptions.length > 1) && <Step n={++n} title="Устройства" hint={renewId ? 'Базовый лимит подписки' : deviceLabel} done={baseLimit != null && !missingLimit}>
+          <DeviceStepper options={deviceOptions} value={baseLimit} onChange={n => selectParam('devices', n)} />
+          {missingLimit && <p className="field-hint">Выберите базовый лимит для этого тарифа.</p>}
         </Step>}
         {ready && couponsOn && <Step n={++n} title="Промокод" hint="Необязательно" done={promoState === 'ok'}
           aside={<button type="button" className="btn btn-link" aria-controls="checkout-promo" aria-expanded={promoOpen} onClick={() => setPromoOpen(!promoOpen)}>{promoOpen ? 'Свернуть' : promoApplied ? 'Показать код' : 'У меня есть код'}</button>}>
@@ -269,7 +285,10 @@ function Checkout({ renewId }) {
         </Step>}
       </div>
 
-      {ready && <Summary eyebrow={sw ? 'Смена тарифа' : renewId ? 'Продление' : 'Service Portal'}
+      {ready && <Summary payment={paymentId && <InlineSbpPayment id={paymentId} doneLabel="В личный кабинет" onDone={paid => {
+        if (paid) { summary.reload(true); navigate('/cabinet'); }
+        else { clearPayment(); setPaying(false); }
+      }} />} eyebrow={sw ? 'Смена тарифа' : renewId ? 'Продление' : 'Service Portal'}
         consents={<PaymentConsents consent={consent} />}
         extra={sw && <div className="switch-note">
           <Icon name="refresh" size={18} />

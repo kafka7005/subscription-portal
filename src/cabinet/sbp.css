@@ -11,3 +11,6 @@
 .sbp-banks a:hover, .sbp-banks a:focus-visible { text-decoration: underline; }
 .sbp-banks a span:last-child { margin-inline-start: auto; }
 .sbp-checkout [role=status]:empty { display: none; }
+
+.sbp-inline { min-width: 0; align-self: start; scroll-margin-block: 5rem 7rem; }
+.sbp-inline .sbp-checkout { width: 100%; max-width: none; }

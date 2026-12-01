@@ -1,6 +1,6 @@
 import { PaymentNotice } from './PaymentConsents.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { days as daysText, rub } from '../lib/format.js';
+import { days as daysText, plural, rub } from '../lib/format.js';
 import { Icon } from '../ui/index.jsx';
 
 // Общие блоки оформления: покупка, продление, подарки, докупка.
@@ -63,23 +63,24 @@ export function PlanPicker({ tariffs, value, onChange, label = 'Срок' }) {
 
 // Устройства: − число + и ряд вариантов.
 export function DeviceStepper({ options, value, onChange }) {
-  const idx = Math.max(0, options.indexOf(value));
+  const idx = options.indexOf(value);
   const set = (i) => onChange(options[Math.max(0, Math.min(options.length - 1, i))]);
   return <div className="device-stepper">
     <div className="stepper-row">
-      <button type="button" className="stepper-btn" onClick={() => set(idx - 1)} disabled={idx === 0} aria-label="Меньше устройств">−</button>
-      <div className="stepper-value" aria-live="polite"><strong>{value}</strong><span>{value === 1 ? 'устройство' : value < 5 ? 'устройства' : 'устройств'}</span></div>
+      <button type="button" className="stepper-btn" onClick={() => set(idx - 1)} disabled={idx <= 0} aria-label="Меньше устройств">−</button>
+      <div className="stepper-value" aria-live="polite"><strong>{value == null ? '—' : value === 0 ? '∞' : value}</strong><span>{value === 0 ? 'без лимита' : value == null ? 'выберите количество' : plural(value, 'устройство', 'устройства', 'устройств')}</span></div>
       <button type="button" className="stepper-btn" onClick={() => set(idx + 1)} disabled={idx === options.length - 1} aria-label="Больше устройств">+</button>
     </div>
     <div className="stepper-track" role="radiogroup" aria-label="Количество устройств">
-      {options.map((n) => <button key={n} type="button" role="radio" aria-checked={n === value} className={n <= value ? 'is-filled' : ''} onClick={() => onChange(n)}>{n}</button>)}
+      {options.map((n) => <button key={n} type="button" role="radio" aria-checked={n === value} className={idx >= 0 && n <= value ? 'is-filled' : ''} onClick={() => onChange(n)} aria-label={n === 0 ? 'Без лимита' : undefined}>{n === 0 ? '∞' : n}</button>)}
     </div>
     <p className="field-hint">Одновременно: телефон, компьютер, планшет, ТВ — каждое устройство занимает одно место.</p>
   </div>;
 }
 
 // Итог справа (и копия-панель снизу на телефоне).
-export function Summary({ eyebrow, title, features = [], children, total, totalLabel = 'К оплате', button, note, extra, consents }) {
+export function Summary({ payment, eyebrow, title, features = [], children, total, totalLabel = 'К оплате', button, note, extra, consents }) {
+  if (payment) return payment;
   return <>
     <aside className="summary card" aria-label={eyebrow ? `Итог: ${eyebrow}` : 'Итог'}>
       <div className="summary-top">

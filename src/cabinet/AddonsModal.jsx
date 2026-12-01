@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { devices as devicesText, rub } from '../lib/format.js';
 import { Button, ErrorBox, Modal, Spinner, useToast } from '../ui/index.jsx';
+import { InlineSbpPayment, useCheckoutPayment } from './SbpPayment.jsx';
 import { FeeLine, PaymentPicker, returnUrls, usePaymentChoice } from './PaymentPicker.jsx';
 import PaymentConsents, { usePaymentConsents } from './PaymentConsents.jsx';
 
@@ -13,6 +14,7 @@ export default function AddonsModal({ open, onClose, sub }) {
   const [selected, setSelected] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
+  const { paymentId, openPayment, clearPayment } = useCheckoutPayment('addons:' + sub.client_id);
   const [busy, setBusy] = useState(false);
   // Сколько не хватает после списания с баланса — эту сумму и платим через кассу.
   const toPay = preview ? Math.max(0, Math.ceil(Number(preview.final_price_rub || 0) - Number(preview.balance_rub || 0))) : 0;
@@ -37,17 +39,17 @@ export default function AddonsModal({ open, onClose, sub }) {
         selected_device_limit: selected, include_device: true, include_traffic: false, autopay_consent: false,
         provider_id: toPay > 0 ? choice.provider : undefined, accepted_gross_amount: toPay > 0 ? choice.acceptedGross : undefined, ...returnUrls(choice.provider),
       }, { query: { force_web: true } });
-      if (res.payment_url) { window.location.assign(res.payment_url); return; }
+      if (res.payment_url) { openPayment(res.payment_url); return; }
       toast(res.message || 'Устройства добавлены'); onClose(true);
     } catch (err) { toast.error(err); setBusy(false); }
   };
 
   const nothing = preview && preview.final_price_rub <= 0;
   return <Modal open={open} onClose={() => onClose(false)} title="Добавить устройства"
-    footer={<Button busy={busy} disabled={!consent.ready || !preview || !selected || (toPay > 0 && !choice.provider)} onClick={apply} className="btn-block" iconRight="arrow">
+    footer={!paymentId && <Button busy={busy} disabled={!consent.ready || !preview || !selected || (toPay > 0 && !choice.provider)} onClick={apply} className="btn-block" iconRight="arrow">
       {toPay > 0 ? `Оплатить ${rub(choice.gross)}` : nothing ? 'Применить' : `Списать ${rub(preview?.final_price_rub || 0)} с баланса`}
     </Button>}>
-    {error ? <ErrorBox error={error} /> : !preview ? <Spinner /> : !preview.device_options?.length
+    {paymentId ? <InlineSbpPayment id={paymentId} doneLabel="К устройствам" onDone={paid => { clearPayment(); onClose(paid); }} /> : error ? <ErrorBox error={error} /> : !preview ? <Spinner /> : !preview.device_options?.length
       ? <p className="muted">Для этой подписки докупка устройств недоступна.</p>
       : <>
         <p className="muted">Сейчас: {devicesText(preview.current_device_limit || sub.device_limit || 1)}. Выберите новое количество — доплата считается за оставшийся срок подписки.</p>

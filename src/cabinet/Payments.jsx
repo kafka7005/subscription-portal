@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useDocumentTitle, useLoad } from '../lib/hooks.js';
 import { dateTime, paymentHistoryRows, money, paymentStatusLabel, paymentTone, rub } from '../lib/format.js';
 import { Badge, Button, Card, Empty, Input, Loadable, Modal, Spinner, ErrorBox, PageHead, Table, useToast } from '../ui/index.jsx';
+import { InlineSbpPayment, useCheckoutPayment } from './SbpPayment.jsx';
 import { FeeLine, PaymentPicker, returnUrls, usePaymentChoice } from './PaymentPicker.jsx';
 import PaymentConsents, { usePaymentConsents } from './PaymentConsents.jsx';
 import AutopayManagement from './AutopayManagement.jsx';
@@ -18,9 +19,10 @@ const MIN_TOPUP = 10;
 const MAX_TOPUP = 100000;
 
 // Пополнение на произвольную сумму — появляется, когда в боте включена кнопка «Баланс».
-function TopUp({ balance }) {
+function TopUp({ balance, onPaid }) {
   const toast = useToast();
   const [value, setValue] = useState('300');
+  const { paymentId, openPayment, clearPayment } = useCheckoutPayment('topup');
   const [busy, setBusy] = useState(false);
   const amount = Math.floor(Number(String(value).replace(',', '.')) || 0);
   const valid = amount >= MIN_TOPUP && amount <= MAX_TOPUP;
@@ -36,10 +38,14 @@ function TopUp({ balance }) {
         amount, currency: 'RUB', provider_id: choice.provider, accepted_gross_amount: choice.acceptedGross, ...returnUrls(choice.provider),
       });
       if (!res?.payment_url) throw new Error(res?.error || 'Не удалось создать платёж');
-      window.location.assign(res.payment_url);
+      openPayment(res.payment_url);
     } catch (err) { toast.error(err); setBusy(false); }
   };
 
+  if (paymentId) return <InlineSbpPayment id={paymentId} doneLabel="К платежам" onDone={paid => {
+    clearPayment(); setBusy(false);
+    if (paid) onPaid();
+  }} />;
   return <Card title="Пополнить баланс" className="topup-card">
     <form className="stack" onSubmit={pay}>
       <div className="topup-balance"><span className="muted">Сейчас на балансе</span><strong>{rub(balance)}</strong></div>
@@ -113,7 +119,7 @@ export default function Payments() {
             { key: 'amount', title: 'Сумма', className: 'num', render: (p) => <strong>{money(p.amount, p.currency)}</strong> },
           ]} />}</Loadable>
       </Card>
-      {topUp && <TopUp balance={summary.data?.balance || 0} />}
+      {topUp && <TopUp onPaid={() => { summary.reload(true); state.reload(true); }} balance={summary.data?.balance || 0} />}
     </div>
     {balanceOpen && <BalanceHistory onClose={() => setBalanceOpen(false)} />}
     {autopayOpen && <AutopayManagement onClose={() => setAutopayOpen(false)} />}

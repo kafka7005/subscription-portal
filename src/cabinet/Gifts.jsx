@@ -6,6 +6,7 @@ import { useDocumentTitle, useLoad } from '../lib/hooks.js';
 import { date, days as daysText, rub } from '../lib/format.js';
 import { cleanName, configPrice } from '../lib/tariffs.js';
 import { Badge, Button, Card, CopyField, Empty, ErrorBox, Icon, IconButton, Input, Loadable, Modal, PageHead, Spinner, Tabs, useConfirm, useToast } from '../ui/index.jsx';
+import { InlineSbpPayment, useCheckoutPayment } from './SbpPayment.jsx';
 import { PaymentPicker, returnUrls, usePaymentChoice } from './PaymentPicker.jsx';
 import PaymentConsents, { usePaymentConsents } from './PaymentConsents.jsx';
 import { DeviceStepper, Line, PlanPicker, Step, Summary } from './checkout.jsx';
@@ -39,6 +40,7 @@ function BuyGift({ onCreated, balance }) {
   const list = useMemo(() => (tariffs.data || []).filter((t) => t.group_code === 'gifts' && t.price_rub > 0), [tariffs.data]);
   const [tariffId, setTariffId] = useState(null);
   const [devices, setDevices] = useState(1);
+  const { paymentId, openPayment, clearPayment } = useCheckoutPayment('gift');
   const [price, setPrice] = useState(null);
   const [busy, setBusy] = useState(false);
   const tariff = list.find((t) => t.id === tariffId) || list[0];
@@ -63,7 +65,7 @@ function BuyGift({ onCreated, balance }) {
         tariff_id: tariff.id, selected_device_limit: deviceOptions ? devices : undefined, autopay_consent: false,
         provider_id: toPay > 0 ? choice.provider : undefined, accepted_gross_amount: toPay > 0 ? choice.acceptedGross : undefined, ...returnUrls(choice.provider),
       });
-      if (res.payment_url) { window.location.assign(res.payment_url); return; }
+      if (res.payment_url) { openPayment(res.payment_url); return; }
       toast(res.message || 'Подарок создан');
       onCreated(res);
     } catch (err) { toast.error(err); } finally { setBusy(false); }
@@ -78,7 +80,7 @@ function BuyGift({ onCreated, balance }) {
   </Button>;
   let n = 0;
   return <div className="checkout-grid">
-    <div className="stack" style={{ gap: 16 }}>
+    <div className="stack" inert={Boolean(paymentId)} style={{ gap: 16 }}>
       <Step n={++n} title="Срок подарка" hint="Получатель активирует его, когда удобно" done={Boolean(tariff)}>
         <PlanPicker tariffs={list} value={tariff?.id} onChange={setTariffId} label="Срок подарка" />
       </Step>
@@ -89,7 +91,10 @@ function BuyGift({ onCreated, balance }) {
         <PaymentPicker choice={choice} />
       </Step>}
     </div>
-    <Summary eyebrow="Подарок" title={tariff ? cleanName(tariff.name) || daysText(tariff.duration_days) : '—'}
+    <Summary payment={paymentId && <InlineSbpPayment id={paymentId} doneLabel="Мои подарки" onDone={paid => {
+      clearPayment();
+      if (paid) onCreated({});
+    }} />} eyebrow="Подарок" title={tariff ? cleanName(tariff.name) || daysText(tariff.duration_days) : '—'}
       consents={<PaymentConsents consent={consent} />}
       features={[daysText(tariff?.duration_days || 0), deviceOptions ? `${devices} устр.` : 'Трафик без ограничений', 'Ссылка и QR для получателя']}
       extra={<div className="gift-ribbon" aria-hidden="true"><Icon name="gift" size={26} /></div>}

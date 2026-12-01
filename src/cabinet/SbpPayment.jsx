@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
 import { useDocumentTitle, useLoad } from '../lib/hooks.js';
 import { rub } from '../lib/format.js';
@@ -19,7 +20,41 @@ function memberLogo(url) {
   return match ? '/api/portal/sbp/logos/' + match[1] : url;
 }
 
-function Payment({ id }) {
+export function useCheckoutPayment(scope) {
+  const { me } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const saved = location.state?.sbp;
+  const paymentId = me?.id && saved?.owner === me.id && saved.scope === scope ? saved.id : null;
+
+  function setPaymentId(id) {
+    // Restore the same invoice on reload while keeping the checkout URL intact.
+    navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
+      replace: true, preventScrollReset: true,
+      state: { ...location.state, sbp: id ? { id, scope, owner: me.id } : null },
+    });
+  }
+  function openPayment(address) {
+    const url = new URL(address, window.location.origin);
+    const match = url.origin === window.location.origin && /^\/cabinet\/sbp\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})\/?$/i.exec(url.pathname);
+    if (match) setPaymentId(match[1]);
+    else window.location.assign(address);
+  }
+  return { paymentId, openPayment, clearPayment: () => setPaymentId(null) };
+}
+
+export function InlineSbpPayment({ id, onDone, doneLabel }) {
+  const panel = useRef(null);
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: 'nearest' });
+  }, [id]);
+  return <section className="sbp-inline" ref={panel} tabIndex={-1} aria-label="Оплата через СБП">
+    <Payment key={id} id={id} inline onDone={onDone} doneLabel={doneLabel} />
+  </section>;
+}
+
+function Payment({ id, inline, onDone, doneLabel }) {
   const device = platform();
   const details = useLoad(signal => api.get('/portal/sbp/' + encodeURIComponent(id), { platform: device }, { signal }), [id, device]);
   const [terminal, setTerminal] = useState(null);
@@ -87,7 +122,9 @@ function Payment({ id }) {
       </>}
       <a href={info.payload} referrerPolicy="no-referrer">Открыть в СБП</a>
     </>)}
-    <Button variant="ghost" to={state === 'paid' ? '/cabinet' : '/cabinet/payments'}>{state === 'paid' ? 'В личный кабинет' : 'К платежам'}</Button>
+    {inline && onDone && (state === 'paid' || state === 'closed')
+      ? <Button onClick={() => onDone(state === 'paid')}>{state === 'paid' ? doneLabel : 'Вернуться к оформлению'}</Button>
+      : (!inline || state === 'paid' || state === 'closed') && <Button variant="ghost" to={state === 'paid' ? '/cabinet' : '/cabinet/payments'}>{state === 'paid' ? 'В личный кабинет' : 'К платежам'}</Button>}
   </Card>;
 }
 

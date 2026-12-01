@@ -50,3 +50,7 @@ dialog .sbp-checkout { scroll-margin-block-start: 1rem; }
 }
 .receipt-expiry dt { font-size: .85rem; color: var(--card-muted); }
 .receipt-expiry dd { margin: 0; font-size: 1.15rem; font-weight: 650; }
+
+.sbp-check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sbp-check-actions .btn { flex: 1 1 auto; }
+.sbp-checkout [role=status] h2 + p { margin-top: 6px; }

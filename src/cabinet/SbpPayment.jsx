@@ -72,17 +72,40 @@ function SubscriptionReceipt({ result, checking, unavailable, onDone, doneLabel 
 
 function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidMessage = 'Оплата подтверждена' }) {
   const device = platform();
-  const details = useLoad(signal => api.get('/portal/sbp/' + encodeURIComponent(id), { platform: device }, { signal }), [id, device]);
   const [terminal, setTerminal] = useState(null);
   const [statusUnavailable, setStatusUnavailable] = useState(false);
   const [search, setSearch] = useState('');
+  const [bankOpened, setBankOpened] = useState(() => {
+    try { return sessionStorage.getItem('sbp-bank-opened') === id; } catch { return false; }
+  });
+  // A restored bank return only needs invoice status, even if the directory is offline.
+  const [needsDirectory, setNeedsDirectory] = useState(!bankOpened);
+  const details = useLoad(signal => needsDirectory ? api.get('/portal/sbp/' + encodeURIComponent(id), { platform: device }, { signal }) : null, [id, device, needsDirectory]);
+  const [manualCheck, setManualCheck] = useState('');
+  const checkNow = useRef(null);
+  function chooseBank(opened) {
+    if (!opened) setNeedsDirectory(true);
+    setBankOpened(opened);
+    setManualCheck('');
+    try {
+      if (opened) sessionStorage.setItem('sbp-bank-opened', id);
+      else if (sessionStorage.getItem('sbp-bank-opened') === id) sessionStorage.removeItem('sbp-bank-opened');
+    } catch { /* The in-memory choice still works. */ }
+  }
   const info = details.data;
-  const state = terminal || info?.state;
+  const state = terminal || info?.state || (bankOpened ? 'pending' : null);
   const pending = state === 'pending' || state === 'processing';
 
   useLayoutEffect(() => {
     if (state === 'paid') onPaymentReceived?.(id);
   }, [state, id, onPaymentReceived]);
+
+  useEffect(() => {
+    if (state !== 'paid' && state !== 'closed') return;
+    try {
+      if (sessionStorage.getItem('sbp-bank-opened') === id) sessionStorage.removeItem('sbp-bank-opened');
+    } catch { /* Storage is optional. */ }
+  }, [state, id]);
 
   const paymentCard = useRef(null);
   const scrolledToCard = useRef(false);
@@ -102,43 +125,72 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
   const awaitingSubscription = state === 'paid' && Boolean(subscription?.baseline) && !result;
   useEffect(() => {
     if (!pending && !awaitingSubscription) return undefined;
-    const controller = new AbortController();
-    let busy = false;
+    let active = true;
+    let request = null;
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      if (active && !document.hidden) timer = setTimeout(check, 5000);
+    }
     async function check() {
-      if (busy || document.hidden) return;
-      busy = true;
+      if (document.hidden || request || !active) return;
+      clearTimeout(timer);
+      const controller = new AbortController();
+      request = controller;
+      const timeout = setTimeout(() => controller.abort(), 12000);
       try {
         if (awaitingSubscription) {
           const keys = await api.get('/keys', null, { signal: controller.signal });
-          if (!controller.signal.aborted) {
-            setResult(confirmedSubscription(subscription, keys));
-            setStatusUnavailable(false);
-          }
-          return;
+          if (!controller.signal.aborted) setResult(confirmedSubscription(subscription, keys));
+        } else {
+          const status = await api.get('/payment-links/' + encodeURIComponent(id), {}, { signal: controller.signal });
+          if (controller.signal.aborted) return;
+          if (status.paid) setTerminal('paid');
+          else if (status.completed || ['expired','canceled','cancelled','failed'].includes(status.status)) setTerminal('closed');
         }
-        const status = await api.get('/payment-links/' + encodeURIComponent(id), {}, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        setStatusUnavailable(false);
-        if (status.paid) setTerminal('paid');
-        else if (status.completed || ['expired','canceled','cancelled','failed'].includes(status.status)) setTerminal('closed');
+        if (!controller.signal.aborted) setStatusUnavailable(false);
       } catch {
-        if (!controller.signal.aborted) setStatusUnavailable(true);
-      } finally { busy = false; }
+        if (active && request === controller) setStatusUnavailable(true);
+      } finally {
+        clearTimeout(timeout);
+        if (active && request === controller) {
+          request = null;
+          setManualCheck(previous => previous === 'checking' ? 'checked' : previous);
+          schedule();
+        }
+      }
     }
-    if (awaitingSubscription) void check();
-    const timer = setInterval(check, awaitingSubscription ? 5000 : 12000);
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('focus', check);
+    function pause() {
+      clearTimeout(timer);
+      request?.abort();
+      request = null;
+    }
+    function resume() {
+      if (document.hidden) pause();
+      else void check();
+    }
+    checkNow.current = () => { setManualCheck('checking'); void check(); };
+    if (awaitingSubscription || bankOpened) void check();
+    else schedule();
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('pageshow', resume);
+    window.addEventListener('online', resume);
+    window.addEventListener('focus', resume);
     return () => {
-      controller.abort();
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('focus', check);
+      active = false;
+      checkNow.current = null;
+      pause();
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('pagehide', pause);
+      window.removeEventListener('pageshow', resume);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('focus', resume);
     };
-  }, [id, pending, awaitingSubscription, subscription]);
+  }, [id, pending, awaitingSubscription, subscription, bankOpened]);
 
-  if (details.loading && !info) return <Spinner />;
-  if (details.error) return <div className="sbp-checkout"><ErrorBox error={details.error} /><Button onClick={() => details.reload()}>Повторить проверку</Button></div>;
+  if (details.loading && !state) return <Spinner />;
+  if (details.error && !bankOpened && !terminal) return <div className="sbp-checkout"><ErrorBox error={details.error} /><Button onClick={() => details.reload()}>Повторить проверку</Button></div>;
   if (state === 'paid' && onPaymentReceived) return <SubscriptionReceipt result={result} checking={awaitingSubscription}
     unavailable={statusUnavailable} onDone={onDone} doneLabel={doneLabel} />;
   const members = info?.members?.filter(bank => bank.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) || [];
@@ -152,9 +204,12 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
       </div>}
       {state === 'closed' && 'Платёж закрыт. Проверьте его в истории платежей.'}
       {state === 'processing' && 'Банк подтвердил оплату. Ожидаем зачисления.'}
-      {statusUnavailable && pending && 'Проверяем связь с кассой. Статус обновится автоматически.'}
+      {state === 'pending' && bankOpened && <h2>Ожидаем подтверждения оплаты</h2>}
+      {state === 'pending' && bankOpened && !statusUnavailable && <p>После ответа кассы результат появится здесь автоматически.</p>}
+      {manualCheck === 'checked' && state === 'pending' && !statusUnavailable && <p>Касса пока не подтвердила платёж.</p>}
+      {statusUnavailable && pending && 'Нет ответа от кассы. Повторяем проверку.'}
     </div>
-    {state === 'pending' && (device === 'desktop' ? <>
+    {state === 'pending' && !bankOpened && (device === 'desktop' ? <>
       <img className="sbp-code" src={info.qr} alt="QR-код для оплаты через СБП" />
       <p>Откройте приложение банка и отсканируйте QR-код.</p>
     </> : <>
@@ -164,14 +219,20 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
         <Button onClick={() => details.reload()}>Загрузить ещё раз</Button>
       </> : <>
         <input type="search" aria-label="Найти банк" placeholder="Найти банк" value={search} onChange={event => setSearch(event.target.value)} />
-        <ul className="sbp-banks">{members.map(bank => <li key={bank.url}><a href={bank.url} referrerPolicy="no-referrer">
+        <ul className="sbp-banks">{members.map(bank => <li key={bank.url}><a href={bank.url} onClick={() => chooseBank(true)} referrerPolicy="no-referrer">
           <img src={memberLogo(bank.logo)} alt="" width="32" height="32" loading="lazy" referrerPolicy="no-referrer" />
           <span>{bank.name}</span><span aria-hidden="true">→</span>
         </a></li>)}</ul>
         {!members.length && <p>По этому запросу банков не найдено.</p>}
       </>}
-      <a href={info.payload} referrerPolicy="no-referrer">Открыть в СБП</a>
+      <a href={info.payload} onClick={() => chooseBank(true)} referrerPolicy="no-referrer">Открыть в СБП</a>
     </>)}
+    {pending && <div className="sbp-check-actions">
+      <Button variant="secondary" busy={manualCheck === 'checking'} onClick={() => checkNow.current?.()}>
+        {manualCheck === 'checking' ? 'Проверяем…' : 'Проверить оплату'}
+      </Button>
+      {bankOpened && state === 'pending' && <Button variant="ghost" onClick={() => chooseBank(false)}>Выбрать другой банк</Button>}
+    </div>}
     {(state === 'paid' || state === 'closed') && <Button onClick={() => onDone(state === 'paid')}>
       {state === 'paid' ? doneLabel : 'Вернуться'}
     </Button>}

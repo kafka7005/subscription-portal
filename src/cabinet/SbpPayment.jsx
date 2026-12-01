@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
+import { reportIncident } from '../lib/incident.js';
 import { useDocumentTitle, useLoad } from '../lib/hooks.js';
 import { confirmedSubscription } from '../lib/checkoutReturn.js';
 import { date, rub } from '../lib/format.js';
@@ -83,8 +84,10 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
   const details = useLoad(signal => needsDirectory ? api.get('/portal/sbp/' + encodeURIComponent(id), { platform: device }, { signal }) : null, [id, device, needsDirectory]);
   const [manualCheck, setManualCheck] = useState('');
   const checkNow = useRef(null);
+  const pauseCheck = useRef(null);
   function chooseBank(opened) {
-    if (!opened) setNeedsDirectory(true);
+    if (opened) pauseCheck.current?.();
+    else setNeedsDirectory(true);
     setBankOpened(opened);
     setManualCheck('');
     try {
@@ -127,6 +130,8 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
     if (!pending && !awaitingSubscription) return undefined;
     let active = true;
     let request = null;
+    let networkFailures = 0;
+    const statusPath = '/payment-links/' + encodeURIComponent(id);
     let timer;
     function schedule() {
       clearTimeout(timer);
@@ -143,14 +148,25 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
           const keys = await api.get('/keys', null, { signal: controller.signal });
           if (!controller.signal.aborted) setResult(confirmedSubscription(subscription, keys));
         } else {
-          const status = await api.get('/payment-links/' + encodeURIComponent(id), {}, { signal: controller.signal });
+          const status = await api.get(statusPath, null, {
+            signal: controller.signal, cache: 'no-store', reportNetworkError: false,
+          });
           if (controller.signal.aborted) return;
           if (status.paid) setTerminal('paid');
           else if (status.completed || ['expired','canceled','cancelled','failed'].includes(status.status)) setTerminal('closed');
         }
-        if (!controller.signal.aborted) setStatusUnavailable(false);
-      } catch {
-        if (active && request === controller) setStatusUnavailable(true);
+        if (!controller.signal.aborted) {
+          networkFailures = 0;
+          setStatusUnavailable(false);
+        }
+      } catch (error) {
+        if (!active || request !== controller || document.hidden) return;
+        setStatusUnavailable(true);
+        // An app handoff can interrupt one read. Report an outage only if its visible retry also fails.
+        if (!awaitingSubscription && (error.status === 0 || controller.signal.aborted)) {
+          networkFailures += 1;
+          if (networkFailures === 2) reportIncident('request', statusPath, 0);
+        } else networkFailures = 0;
       } finally {
         clearTimeout(timeout);
         if (active && request === controller) {
@@ -161,6 +177,7 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
       }
     }
     function pause() {
+      networkFailures = 0;
       clearTimeout(timer);
       request?.abort();
       request = null;
@@ -169,8 +186,9 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
       if (document.hidden) pause();
       else void check();
     }
+    pauseCheck.current = pause;
     checkNow.current = () => { setManualCheck('checking'); void check(); };
-    if (awaitingSubscription || bankOpened) void check();
+    if (awaitingSubscription || (bankOpened && !needsDirectory)) void check();
     else schedule();
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('pagehide', pause);
@@ -180,6 +198,7 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
     return () => {
       active = false;
       checkNow.current = null;
+      pauseCheck.current = null;
       pause();
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('pagehide', pause);
@@ -187,7 +206,7 @@ function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidM
       window.removeEventListener('online', resume);
       window.removeEventListener('focus', resume);
     };
-  }, [id, pending, awaitingSubscription, subscription, bankOpened]);
+  }, [id, pending, awaitingSubscription, subscription, bankOpened, needsDirectory]);
 
   if (details.loading && !state) return <Spinner />;
   if (details.error && !bankOpened && !terminal) return <div className="sbp-checkout"><ErrorBox error={details.error} /><Button onClick={() => details.reload()}>Повторить проверку</Button></div>;

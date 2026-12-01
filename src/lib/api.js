@@ -38,8 +38,8 @@ function buildUrl(path, query) {
 let unauthorizedHandler = null;
 export function onUnauthorized(handler) { unauthorizedHandler = handler; }
 
-export async function request(method, path, { query, body, signal, raw } = {}) {
-  const init = { method, credentials: 'include', signal, headers: { Accept: 'application/json' } };
+export async function request(method, path, { query, body, signal, raw, cache, reportNetworkError = true } = {}) {
+  const init = { method, credentials: 'include', signal, cache, headers: { Accept: 'application/json' } };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
@@ -49,17 +49,19 @@ export async function request(method, path, { query, body, signal, raw } = {}) {
   try {
     response = await fetch(buildUrl(path, query), init);
   } catch (error) {
+    if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
     if (error.name === 'AbortError') throw error;
     const failure = new ApiError(0, 'Нет соединения с сервером');
-    failure.incident = reportIncident('request',path,0);
+    if (reportNetworkError) failure.incident = reportIncident('request',path,0);
     throw failure;
   }
   if (raw) return response;
   let text;
   try { text = await response.text(); } catch (error) {
+    if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
     if (error.name === 'AbortError') throw error;
     const failure = new ApiError(0, 'Ответ сервера получен не полностью');
-    failure.incident = reportIncident('request',path,0,response.headers.get('X-Request-Id'));
+    if (reportNetworkError) failure.incident = reportIncident('request',path,0,response.headers.get('X-Request-Id'));
     throw failure;
   }
   let data = null;

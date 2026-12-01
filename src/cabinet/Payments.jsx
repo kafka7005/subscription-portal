@@ -42,7 +42,7 @@ function TopUp({ balance, onPaid }) {
     } catch (err) { toast.error(err); setBusy(false); }
   };
 
-  if (paymentId) return <InlineSbpPayment id={paymentId} doneLabel="К платежам" onDone={paid => {
+  if (paymentId) return <InlineSbpPayment id={paymentId} paidMessage="Оплата пополнения подтверждена" doneLabel="К платежам" onDone={paid => {
     clearPayment(); setBusy(false);
     if (paid) onPaid();
   }} />;

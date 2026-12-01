@@ -91,7 +91,7 @@ function BuyGift({ onCreated, balance }) {
         <PaymentPicker choice={choice} />
       </Step>}
     </div>
-    <Summary payment={paymentId && <InlineSbpPayment id={paymentId} doneLabel="Мои подарки" onDone={paid => {
+    <Summary payment={paymentId && <InlineSbpPayment id={paymentId} paidMessage="Оплата подарка подтверждена" doneLabel="Мои подарки" onDone={paid => {
       clearPayment();
       if (paid) onCreated({});
     }} />} eyebrow="Подарок" title={tariff ? cleanName(tariff.name) || daysText(tariff.duration_days) : '—'}

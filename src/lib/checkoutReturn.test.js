@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkoutBaseline, checkoutReference, checkoutReturnUrls, forgetCheckout, pendingCheckout, saveCheckout, subscriptionChanged } from './checkoutReturn.js';
+import { confirmedSubscription, checkoutBaseline, checkoutReference, checkoutReturnUrls, forgetCheckout, pendingCheckout, saveCheckout, subscriptionChanged } from './checkoutReturn.js';
 
 import { readAfterDeletion } from './readAfterDeletion.js';
 
@@ -47,4 +47,21 @@ test('reconciliation is scoped to the signed-in account and receipt', () => {
     assert.equal(pendingCheckout(1, null), null);
     assert.equal(pendingCheckout(2, ref).baseline, null);
   } finally { delete globalThis.sessionStorage; }
+});
+
+test('paid subscription results require the requested plan and an actual change on the target', () => {
+  const expiry = Date.now() + 86400000;
+  const old = { client_id: 'a', tariff_id: 1, expiry_time: expiry };
+  const renewal = { baseline: checkoutBaseline([old], 'a'), tariffId: 1 };
+  const extended = { ...old, expiry_time: expiry + 86400000 };
+  assert.equal(confirmedSubscription(renewal, [old, { ...extended, client_id: 'b' }]), null);
+  assert.equal(confirmedSubscription(renewal, [extended]).title, 'Подписка продлена');
+  const switched = { ...renewal, tariffId: 2 };
+  assert.equal(confirmedSubscription(switched, [extended]), null);
+  assert.equal(confirmedSubscription(switched, [{ ...old, tariff_id: 2 }]).title, 'Тариф изменён');
+  const purchase = { baseline: checkoutBaseline([old]), tariffId: 2 };
+  const added = { ...old, client_id: 'b', tariff_id: 2 };
+  assert.equal(confirmedSubscription(purchase, [old, { ...added, tariff_id: 1 }]), null);
+  assert.equal(confirmedSubscription(purchase, [old, added]).title, 'Подписка оформлена');
+  assert.equal(confirmedSubscription(purchase, [old, added, { ...added, client_id: 'c' }]), null);
 });

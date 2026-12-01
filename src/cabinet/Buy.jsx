@@ -55,7 +55,7 @@ function Checkout({ renewId }) {
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState(null);
   const [retry, setRetry] = useState(0);
-  const { paymentId, openPayment, clearPayment } = useCheckoutPayment(renewId ? 'renew:' + renewId : 'purchase');
+  const { paymentId, subscription, openPayment, clearPayment } = useCheckoutPayment(renewId ? 'renew:' + renewId : 'purchase');
   const [paying, setPaying] = useState(false);
   const storageKey = me?.id ? 'checkout-attempt:'+me.id+':'+(renewId || 'purchase') : null;
   const [pending, setPending] = useState(null);
@@ -171,8 +171,9 @@ function Checkout({ renewId }) {
       if (typeof res.ok !== 'boolean') throw new Error('Неизвестный результат операции');
       remember(null);
       if (res.payment_url) {
-        saveCheckout(me.id, reference, renewId ? renewKey.data?.baseline : checkoutBaseline(purchaseKeys.data));
-        openPayment(res.payment_url);
+        const baseline = renewId ? renewKey.data?.baseline : checkoutBaseline(purchaseKeys.data);
+        saveCheckout(me.id, reference, baseline);
+        openPayment(res.payment_url, { baseline, tariffId });
         return;
       }
       if (res.ok === false) throw new Error(res.message || 'Не удалось оформить');
@@ -186,6 +187,11 @@ function Checkout({ renewId }) {
       setPaying(false);
     }
   };
+
+  if (paymentId) return <InlineSbpPayment id={paymentId} subscription={subscription} doneLabel="В личный кабинет" onDone={paid => {
+    if (paid) { summary.reload(true); navigate('/cabinet', { replace: true }); }
+    else { clearPayment(); setPaying(false); }
+  }} />;
 
   if (pending && !paying && retryReference !== pending) {
     const messages = {unconfirmed:'Результат требует сверки. Сообщите поддержке номер операции.', processing:'Бот ещё не подтвердил результат. Сохраните номер операции для поддержки.',
@@ -243,7 +249,7 @@ function Checkout({ renewId }) {
     </div>}
 
     <div className="checkout-grid">
-      <div className="stack" inert={Boolean(paymentId)} style={{ gap: 16 }}>
+      <div className="stack" style={{ gap: 16 }}>
         <Step n={++n} title="Срок" hint="Чем дольше — тем дешевле месяц" done={Boolean(tariff)}>
           {fromLanding && !tariff && <p className="muted">Выбранный на лендинге тариф больше недоступен. Выберите другой.</p>}
           {renewId && !tariff && <p className="muted">Прежний тариф недоступен для выбора. Выберите новый тариф для продления.</p>}
@@ -285,10 +291,7 @@ function Checkout({ renewId }) {
         </Step>}
       </div>
 
-      {ready && <Summary payment={paymentId && <InlineSbpPayment id={paymentId} doneLabel="В личный кабинет" onDone={paid => {
-        if (paid) { summary.reload(true); navigate('/cabinet'); }
-        else { clearPayment(); setPaying(false); }
-      }} />} eyebrow={sw ? 'Смена тарифа' : renewId ? 'Продление' : 'Service Portal'}
+      {ready && <Summary eyebrow={sw ? 'Смена тарифа' : renewId ? 'Продление' : 'Service Portal'}
         consents={<PaymentConsents consent={consent} />}
         extra={sw && <div className="switch-note">
           <Icon name="refresh" size={18} />

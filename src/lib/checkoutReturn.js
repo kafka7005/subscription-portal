@@ -27,6 +27,24 @@ export function subscriptionChanged(baseline, keys) {
   return Boolean(target && (target.expiry_time !== baseline.expiry || target.tariff_id !== baseline.tariff));
 }
 
+// A paid invoice can appear before the bot applies the subscription change.
+export function confirmedSubscription({ baseline, tariffId }, keys) {
+  if (!baseline || tariffId == null || !Array.isArray(keys)) return null;
+  const matching = keys.filter(key => key.client_id && key.tariff_id != null &&
+    String(key.tariff_id) === String(tariffId) && Number(key.expiry_time) > Date.now());
+  if (Array.isArray(baseline.before)) {
+    const added = matching.filter(key => !baseline.before.includes(key.client_id));
+    return added.length === 1 ? { title: 'Подписка оформлена', expiry: added[0].expiry_time } : null;
+  }
+  const key = matching.find(item => item.client_id === baseline.target);
+  if (!key) return null;
+  if (baseline.tariff != null && String(baseline.tariff) !== String(tariffId)) {
+    return { title: 'Тариф изменён', expiry: key.expiry_time };
+  }
+  return baseline.expiry != null && Number(key.expiry_time) > Number(baseline.expiry)
+    ? { title: 'Подписка продлена', expiry: key.expiry_time } : null;
+}
+
 export function saveCheckout(owner, reference, baseline) {
   if (!owner || !checkoutReference(reference)) return;
   try {

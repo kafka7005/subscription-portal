@@ -14,8 +14,8 @@
 
 .sbp-inline { min-width: 0; align-self: start; }
 .sbp-inline .sbp-checkout { width: 100%; max-width: none; }
-.sbp-bank-heading { scroll-margin-block-start: calc(5rem + env(safe-area-inset-top)); }
-dialog .sbp-bank-heading { scroll-margin-block-start: 1rem; }
+.sbp-checkout { scroll-margin-block-start: calc(5rem + env(safe-area-inset-top)); }
+dialog .sbp-checkout { scroll-margin-block-start: 1rem; }
 .sbp-result { display: flex; align-items: flex-start; gap: 12px; }
 .sbp-result > svg { flex: none; color: var(--cab-accent-ink, currentColor); }
 .sbp-result strong { display: block; font-size: 1.15rem; }

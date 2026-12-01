@@ -60,16 +60,16 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
   const state = terminal || info?.state;
   const pending = state === 'pending' || state === 'processing';
 
-  const bankHeading = useRef(null);
-  const scrolledToBanks = useRef(false);
+  const paymentCard = useRef(null);
+  const scrolledToCard = useRef(false);
   useEffect(() => {
     // The directory arrives after the spinner. Scroll once, without focusing the search field.
-    if (device === 'desktop' || state !== 'pending' || !bankHeading.current || scrolledToBanks.current) return;
+    if (device === 'desktop' || state !== 'pending' || !paymentCard.current || scrolledToCard.current) return;
     const frame = requestAnimationFrame(() => {
-      if (!bankHeading.current) return;
-      scrolledToBanks.current = true;
+      if (!paymentCard.current) return;
+      scrolledToCard.current = true;
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      bankHeading.current.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
+      paymentCard.current.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
     });
     return () => cancelAnimationFrame(frame);
   }, [device, state]);
@@ -116,7 +116,7 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
   if (details.loading && !info) return <Spinner />;
   if (details.error) return <div className="sbp-checkout"><ErrorBox error={details.error} /><Button onClick={() => details.reload()}>Повторить проверку</Button></div>;
   const members = info?.members?.filter(bank => bank.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) || [];
-  return <Card className="sbp-checkout">
+  return <Card className="sbp-checkout" ref={paymentCard}>
     <div className="sbp-heading"><img src={mark} width="20" height="20" alt="" /><h1>Оплата через СБП</h1></div>
     {info?.amount && <strong className="sbp-amount">{rub(Number(info.amount))}</strong>}
     <div role="status" aria-live="polite">
@@ -135,7 +135,7 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
       <img className="sbp-code" src={info.qr} alt="QR-код для оплаты через СБП" />
       <p>Откройте приложение банка и отсканируйте QR-код.</p>
     </> : <>
-      <h2 className="sbp-bank-heading" ref={bankHeading}>Выберите банк</h2>
+      <h2>Выберите банк</h2>
       {info.directory_unavailable ? <>
         <p>Список банков временно недоступен.</p>
         <Button onClick={() => details.reload()}>Загрузить ещё раз</Button>

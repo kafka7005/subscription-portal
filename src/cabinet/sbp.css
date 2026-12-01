@@ -26,3 +26,27 @@ dialog .sbp-checkout { scroll-margin-block-start: 1rem; }
   .checkout-grid > .sbp-inline .sbp-checkout { max-height: calc(100dvh - 100px); overflow-y: auto; }
   .checkout-grid > .sbp-inline .sbp-code { width: min(100%, 290px, max(144px, calc(100dvh - 330px))); }
 }
+
+.checkout-receipt-layout {
+  width: min(100%, 30rem); margin: clamp(16px, 6vh, 64px) auto;
+}
+.subscription-receipt.card {
+  padding: clamp(22px, 4vw, 36px); display: grid; gap: 26px;
+  scroll-margin-block: 6rem;
+}
+.receipt-head, .receipt-method { display: flex; align-items: center; }
+.receipt-head { justify-content: space-between; }
+.receipt-check {
+  display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%;
+  background: color-mix(in srgb, var(--cab-ok) 14%, var(--card-bg)); color: var(--cab-ok);
+}
+.receipt-method { gap: 6px; font-size: .9rem; font-weight: 600; color: var(--card-muted); }
+.receipt-status h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.25rem); line-height: 1.12; letter-spacing: -.035em; }
+.receipt-status h1:focus { outline: none; }
+.receipt-status p { margin: 14px 0 0; color: var(--card-muted); }
+.receipt-expiry {
+  display: grid; gap: 4px; padding: 14px 16px; margin: 20px 0 0;
+  border-radius: 12px; background: var(--card-soft);
+}
+.receipt-expiry dt { font-size: .85rem; color: var(--card-muted); }
+.receipt-expiry dd { margin: 0; font-size: 1.15rem; font-weight: 650; }

@@ -56,6 +56,8 @@ function Checkout({ renewId }) {
   const [previewError, setPreviewError] = useState(null);
   const [retry, setRetry] = useState(0);
   const { paymentId, subscription, openPayment, clearPayment } = useCheckoutPayment(renewId ? 'renew:' + renewId : 'purchase');
+  const [paidInvoice, setPaidInvoice] = useState(null);
+  const showingReceipt = Boolean(paymentId && paidInvoice === paymentId);
   const [paying, setPaying] = useState(false);
   const storageKey = me?.id ? 'checkout-attempt:'+me.id+':'+(renewId || 'purchase') : null;
   const [pending, setPending] = useState(null);
@@ -118,14 +120,14 @@ function Checkout({ renewId }) {
   const path = renewId ? `/keys/${encodeURIComponent(renewId)}/renew` : '/tariffs/purchase';
 
   useEffect(() => {
-    if (!debouncedBody || debouncedBody !== body) return undefined;
+    if (showingReceipt || !debouncedBody || debouncedBody !== body) return undefined;
     const controller = new AbortController();
     setPreviewError(null);
     api.post(path, debouncedBody, { signal: controller.signal, query: { preview: true } })
       .then((res) => { if (!controller.signal.aborted) setPreview({ ...res, _coupon: debouncedBody.coupon_code || '', _request: JSON.stringify(debouncedBody), _path: path }); })
       .catch((err) => { if (err.name !== 'AbortError') { setPreview(null); setPreviewError(err); } });
     return () => controller.abort();
-  }, [body, debouncedBody, path, renewId, retry, config]);
+  }, [body, debouncedBody, path, renewId, retry, config, showingReceipt]);
 
   const stale = !preview || preview._request !== JSON.stringify(body) || preview._path !== path;
   const quote = !stale && renewId ? preview : null;
@@ -188,7 +190,7 @@ function Checkout({ renewId }) {
     }
   };
 
-  const payment = paymentId && <InlineSbpPayment id={paymentId} subscription={subscription} doneLabel="В личный кабинет" onDone={paid => {
+  const payment = paymentId && <InlineSbpPayment id={paymentId} onPaymentReceived={setPaidInvoice} subscription={subscription} doneLabel="В личный кабинет" onDone={paid => {
     if (paid) { summary.reload(true); navigate('/cabinet', { replace: true }); }
     else { clearPayment(); setPaying(false); }
   }} />;
@@ -239,17 +241,17 @@ function Checkout({ renewId }) {
 
   let n = 0;
   return <div className="checkout">
-    <PageHead back="/cabinet" title={renewId ? 'Продление подписки' : 'Новая подписка'}
-      subtitle={renewId ? 'Выберите параметры и проверьте новый срок перед оплатой.' : 'Трафик без ограничений и все локации. Подписка появится сразу после оплаты.'} />
+    {!showingReceipt && <PageHead back="/cabinet" title={renewId ? 'Продление подписки' : 'Новая подписка'}
+      subtitle={renewId ? 'Выберите параметры и проверьте новый срок перед оплатой.' : 'Трафик без ограничений и все локации. Подписка появится сразу после оплаты.'} />}
 
-    {rk && <div className="renew-strip card">
+    {!showingReceipt && rk && <div className="renew-strip card">
       <span className="sub-card-icon"><Icon name="shield" size={20} /></span>
       <div className="cell-main"><strong>{rk.alias || cleanName(rk.tariff_name) || 'Подписка'}</strong><span>сейчас до {date(rk.expiry_time)}</span></div>
       {newExpiry && <div className="renew-arrow"><Icon name="arrow" size={16} /><div className="cell-main"><strong className="tone-ok">до {date(newExpiry)}</strong><span>по расчёту бота</span></div></div>}
     </div>}
 
-    <div className="checkout-grid">
-      <div className="stack" inert={Boolean(paymentId)} style={{ gap: 16 }}>
+    <div className={showingReceipt ? 'checkout-receipt-layout' : 'checkout-grid'}>
+      {!showingReceipt && <div className="stack" inert={Boolean(paymentId)} style={{ gap: 16 }}>
         <Step n={++n} title="Срок" hint="Чем дольше — тем дешевле месяц" done={Boolean(tariff)}>
           {fromLanding && !tariff && <p className="muted">Выбранный на лендинге тариф больше недоступен. Выберите другой.</p>}
           {renewId && !tariff && <p className="muted">Прежний тариф недоступен для выбора. Выберите новый тариф для продления.</p>}
@@ -289,7 +291,7 @@ function Checkout({ renewId }) {
         {ready && toPay > 0 && <Step n={++n} title="Способ оплаты" hint={choice.fee ? `комиссия кассы ${rub(choice.fee)}` : 'без комиссии'} done={Boolean(choice.provider)}>
           <PaymentPicker choice={choice} />
         </Step>}
-      </div>
+      </div>}
 
       {(ready || payment) && <Summary payment={payment} eyebrow={sw ? 'Смена тарифа' : renewId ? 'Продление' : 'Service Portal'}
         consents={<PaymentConsents consent={consent} />}

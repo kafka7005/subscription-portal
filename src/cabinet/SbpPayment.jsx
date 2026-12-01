@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
@@ -50,7 +50,27 @@ export function InlineSbpPayment({ id, ...props }) {
   </section>;
 }
 
-function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Оплата подтверждена' }) {
+function SubscriptionReceipt({ result, checking, unavailable, onDone, doneLabel }) {
+  const title = useRef(null);
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+    title.current?.closest('.subscription-receipt')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, []);
+  return <Card className="subscription-receipt">
+    <div className="receipt-head">
+      <span className="receipt-check"><Icon name="check" size={30} /></span>
+      <span className="receipt-method"><img src={mark} width="19" height="19" alt="" />СБП</span>
+    </div>
+    <div className="receipt-status" role="status" aria-atomic="true">
+      <h1 ref={title} tabIndex={-1}>{result?.title || 'Оплата подтверждена'}</h1>
+      {result ? <dl className="receipt-expiry"><dt>Действует до</dt><dd>{date(result.expiry)}</dd></dl>
+        : checking && <p>{unavailable ? 'Восстанавливаем связь с кабинетом.' : 'Проверяем обновление подписки.'} Новый срок появится здесь автоматически.</p>}
+    </div>
+    <Button onClick={() => onDone(true)} iconRight="arrow">{doneLabel}</Button>
+  </Card>;
+}
+
+function Payment({ id, onDone, doneLabel, subscription, onPaymentReceived, paidMessage = 'Оплата подтверждена' }) {
   const device = platform();
   const details = useLoad(signal => api.get('/portal/sbp/' + encodeURIComponent(id), { platform: device }, { signal }), [id, device]);
   const [terminal, setTerminal] = useState(null);
@@ -59,6 +79,10 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
   const info = details.data;
   const state = terminal || info?.state;
   const pending = state === 'pending' || state === 'processing';
+
+  useLayoutEffect(() => {
+    if (state === 'paid') onPaymentReceived?.(id);
+  }, [state, id, onPaymentReceived]);
 
   const paymentCard = useRef(null);
   const scrolledToCard = useRef(false);
@@ -115,6 +139,8 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
 
   if (details.loading && !info) return <Spinner />;
   if (details.error) return <div className="sbp-checkout"><ErrorBox error={details.error} /><Button onClick={() => details.reload()}>Повторить проверку</Button></div>;
+  if (state === 'paid' && onPaymentReceived) return <SubscriptionReceipt result={result} checking={awaitingSubscription}
+    unavailable={statusUnavailable} onDone={onDone} doneLabel={doneLabel} />;
   const members = info?.members?.filter(bank => bank.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) || [];
   return <Card className="sbp-checkout" ref={paymentCard}>
     <div className="sbp-heading"><img src={mark} width="20" height="20" alt="" /><h1>Оплата через СБП</h1></div>
@@ -122,10 +148,7 @@ function Payment({ id, onDone, doneLabel, subscription, paidMessage = 'Опла�
     <div role="status" aria-live="polite">
       {state === 'paid' && <div className="sbp-result">
         <Icon name="check" size={24} />
-        <div><strong>{result?.title || paidMessage}</strong>
-          {result ? <p>Подписка действует до {date(result.expiry)}.</p>
-            : subscription?.baseline && <p>{statusUnavailable ? 'Восстанавливаем связь с кабинетом.' : 'Проверяем обновление подписки.'} Новый срок появится в кабинете.</p>}
-        </div>
+        <strong>{paidMessage}</strong>
       </div>}
       {state === 'closed' && 'Платёж закрыт. Проверьте его в истории платежей.'}
       {state === 'processing' && 'Банк подтвердил оплату. Ожидаем зачисления.'}

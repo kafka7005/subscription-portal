@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useDocumentTitle, useLoad } from '../lib/hooks.js';
 import { rub } from '../lib/format.js';
@@ -19,19 +19,23 @@ function textToOverrides(text) {
 
 function EditModal({ tariff, onClose, onSaved }) {
   const toast = useToast();
-  const [form, setForm] = useState(null);
+  const creating = tariff.id == null;
+  const [form, setForm] = useState(() => ({
+    group_code: tariff.group_code,
+    name: tariff.name, price_rub: tariff.price_rub, duration_days: tariff.duration_days, is_active: tariff.is_active,
+    sort_order: tariff.sort_order ?? 0, device_limit: tariff.device_limit ?? '', traffic_limit: tariff.traffic_limit ?? '',
+    device_options: (tariff.device_options || []).join(', '), device_step_rub: tariff.device_step_rub ?? '',
+    device_overrides: overridesToText(tariff.device_overrides),
+  }));
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (tariff) setForm({
-      name: tariff.name, price_rub: tariff.price_rub, duration_days: tariff.duration_days, is_active: tariff.is_active,
-      sort_order: tariff.sort_order ?? 0, device_limit: tariff.device_limit ?? '', traffic_limit: tariff.traffic_limit ?? '',
-      device_options: (tariff.device_options || []).join(', '), device_step_rub: tariff.device_step_rub ?? '',
-      device_overrides: overridesToText(tariff.device_overrides),
-    });
-  }, [tariff]);
-  if (!tariff || !form) return null;
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
-  const save = async () => {
+  const save = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    if (!form.name.trim() || (creating && !form.group_code.trim())) {
+      toast.error('Введите название тарифа и код группы');
+      return;
+    }
     setBusy(true);
     try {
       const num = (v) => (v === '' || v === null ? null : Number(v));
@@ -44,17 +48,25 @@ function EditModal({ tariff, onClose, onSaved }) {
         body.device_step_rub = num(form.device_step_rub);
         body.device_overrides = textToOverrides(form.device_overrides);
       }
-      await api.patch(`/tariffs/${tariff.id}`, body);
-      toast('Тариф сохранён'); onSaved(); onClose();
+      if (creating) {
+        body.group_code = form.group_code.trim();
+        await api.post('/tariffs', body);
+      } else {
+        await api.patch(`/tariffs/${tariff.id}`, body);
+      }
+      toast(creating ? 'Тариф создан' : 'Тариф сохранён');
+      onSaved(creating ? body.group_code : null);
+      onClose();
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
-  return <Modal open onClose={onClose} title={`Тариф #${tariff.id}`} size="lg"
-    footer={<><Button variant="ghost" onClick={onClose}>Отмена</Button><Button busy={busy} onClick={save}>Сохранить</Button></>}>
+  return <Modal open onClose={() => { if (!busy) onClose(); }} title={creating ? 'Новый тариф' : `Тариф #${tariff.id}`} size="lg"
+    footer={<><Button variant="ghost" disabled={busy} onClick={onClose}>Отмена</Button><Button busy={busy} type="submit" form="admin-tariff-form">{creating ? 'Создать' : 'Сохранить'}</Button></>}>
     <div className="notice notice-warn">Изменения сразу видны клиентам в боте и на сайте. Уже купленные подписки не меняются.</div>
-    <div className="form-grid">
-      <Input label="Название" value={form.name} onChange={set('name')} className="span-2" />
-      <Input label="Цена, ₽" type="number" min="0" value={form.price_rub} onChange={set('price_rub')} hint={tariff.configurable ? 'Цена за минимальное число устройств' : null} />
-      <Input label="Срок, дней" type="number" min="1" value={form.duration_days} onChange={set('duration_days')} />
+    <form className="form-grid" id="admin-tariff-form" onSubmit={save}>
+      {creating && <Input label="Код группы" required value={form.group_code} onChange={set('group_code')} hint="Для существующей группы используйте её код" />}
+      <Input label="Название" required value={form.name} onChange={set('name')} className="span-2" />
+      <Input label="Цена, ₽" type="number" min="0" required value={form.price_rub} onChange={set('price_rub')} hint={tariff.configurable ? 'Цена за минимальное число устройств' : null} />
+      <Input label="Срок, дней" type="number" min="1" required value={form.duration_days} onChange={set('duration_days')} />
       <Input label="Устройств (базово)" type="number" min="0" value={form.device_limit} onChange={set('device_limit')} hint="Пусто — без ограничения" />
       <Input label="Трафик, ГБ" type="number" min="0" value={form.traffic_limit} onChange={set('traffic_limit')} hint="Пусто — без ограничения" />
       <Input label="Порядок" type="number" value={form.sort_order} onChange={set('sort_order')} hint="Меньше — выше в списке" />
@@ -64,7 +76,7 @@ function EditModal({ tariff, onClose, onSaved }) {
         <Input label="Доплата за устройство, ₽" type="number" min="0" value={form.device_step_rub} onChange={set('device_step_rub')} />
         <Input label="Особые цены" value={form.device_overrides} onChange={set('device_overrides')} hint="устройств:цена, например 2:249, 3:349" />
       </>}
-    </div>
+    </form>
   </Modal>;
 }
 
@@ -83,7 +95,9 @@ export default function Tariffs() {
   const rows = (state.data || []).filter((t) => t.group_code === group).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
   return <>
-    <PageHead title="Тарифы" subtitle={`На лендинге показывается группа «${landingGroup}». Изменить её можно в разделе «Сайт → Лендинг».`} />
+    <PageHead title="Тарифы" actions={<Button onClick={() => setEditing({
+      group_code: group, name: '', price_rub: '', duration_days: '', is_active: false,
+    })}>Создать тариф</Button>} subtitle={`На лендинге показывается группа «${landingGroup}». Изменить её можно в разделе «Сайт → Лендинг».`} />
     <Card>
       <Loadable state={state}>{() => <>
         <div className="toolbar">
@@ -97,9 +111,11 @@ export default function Tariffs() {
             { key: 'devices', title: 'Устройства', render: (t) => (t.configurable ? `${(t.device_options || []).join(', ')} · +${rub(t.device_step_rub || 0)}` : t.device_limit ?? '∞') },
             { key: 'active', title: 'Статус', render: (t) => (t.is_active ? <Badge tone="ok">Продаётся</Badge> : <Badge tone="muted">Скрыт</Badge>) },
           ]} />
-        <p className="help-text" style={{ marginTop: 14 }}>Создавать новые тарифы и группы удобнее в боте (Админка → Тарифы): там же они привязываются к серверам.</p>
       </>}</Loadable>
     </Card>
-    <EditModal tariff={editing} onClose={() => setEditing(null)} onSaved={() => state.reload(true)} />
+    {editing && <EditModal tariff={editing} onClose={() => setEditing(null)} onSaved={(createdGroup) => {
+      if (createdGroup) setGroup(createdGroup);
+      state.reload(true);
+    }} />}
   </>;
 }

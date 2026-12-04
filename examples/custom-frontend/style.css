@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+  --accent: light-dark(#1746b1, #a5c1ff);
+  --line: light-dark(#d9dce2, #444951);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  color: CanvasText;
+  background: Canvas;
+}
+
+main {
+  max-width: 42rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 8vw, 6rem) 1.25rem;
+}
+
+h1 { margin: 0 0 1.5rem; font-size: clamp(2rem, 6vw, 3rem); }
+ul { margin: 0; padding: 0; list-style: none; }
+li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .4rem 1rem;
+  padding-block: 1rem;
+  border-top: 1px solid var(--line);
+}
+li strong { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+li span { color: var(--accent); }
+#status:empty { margin: 0; }
+button {
+  padding: .6rem 1rem;
+  border: 1px solid currentColor;
+  border-radius: .4rem;
+  background: Canvas;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}

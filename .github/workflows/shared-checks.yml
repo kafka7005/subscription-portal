@@ -3,6 +3,42 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  backend-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            bot-module/portal_custom_api
+            ops/module-updater
+            scripts
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install and restore the backend without a frontend
+        run: |
+          test ! -d src
+          python scripts/install-backend.py --help
+          python -B -m unittest discover -s scripts -p test_install_backend.py
+      - name: Verify the installed module through a local systemd service
+        run: |
+          bot="$RUNNER_TEMP/portal-fixture"
+          mkdir -p "$bot/modules" "$bot/api/portal/module-update"
+          cat > "$bot/service.py" <<'PY'
+          import json
+          from http.server import HTTPServer, SimpleHTTPRequestHandler
+          from pathlib import Path
+          module = Path('modules/portal_custom_api/VERSION')
+          if module.is_file():
+              Path('api/portal/module-update/version').write_text(json.dumps({'version': module.read_text().strip()}))
+          HTTPServer(('127.0.0.1', 17431), SimpleHTTPRequestHandler).serve_forever()
+          PY
+          sudo systemd-run --unit=portal-backend-ci.service --service-type=exec --uid="$(id -u)" --working-directory="$bot" /usr/bin/python3 "$bot/service.py"
+          trap 'sudo systemctl stop portal-backend-ci.service' EXIT
+          sudo python3 scripts/install-backend.py "$bot" portal-backend-ci.service 17431
+          curl -fsS http://127.0.0.1:17431/api/portal/module-update/version
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -16,6 +52,15 @@ jobs:
       - run: npm ci
       - run: node --test $(find src -name '*.test.js' -print)
       - run: npm run build
+      - name: Serve the selected frontend directory
+        env:
+          SITE_DOMAIN: portal.example.com
+          BOT_API_HOST: bot.example.com
+        run: |
+          docker compose run --rm --no-deps -T --entrypoint cat site /srv/index.html | cmp - dist/index.html
+          export PORTAL_FRONTEND_DIR=./examples/custom-frontend
+          docker compose run --rm --no-deps -T --entrypoint cat site /srv/index.html | cmp - examples/custom-frontend/index.html
+          docker compose run --rm --no-deps -T site caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'

@@ -51,7 +51,7 @@ fi
 before=$(git rev-parse HEAD)
 git merge --ff-only "$upstream"
 if ! git diff --quiet "$before" HEAD -- bot-module; then
-  echo 'В этой версии изменился модуль бота. Проверьте раздел 4 README на сервере бота.'
+  echo 'В этой версии изменился модуль бота. См. инструкции для сервера бота в docs/backend.md.'
 fi
 stage=$(mktemp -d "$state/build.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT

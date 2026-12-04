@@ -7,7 +7,12 @@ services:
       BOT_API_HOST: ${BOT_API_HOST:?set BOT_API_HOST}
     ports: ["80:80", "443:443"]
     volumes:
-      - ./dist:/srv:ro
+      - type: bind
+        source: ${PORTAL_FRONTEND_DIR:-./dist}
+        target: /srv
+        read_only: true
+        bind:
+          create_host_path: false
       - /run/portal-site-updater:/run/portal-site-updater:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
